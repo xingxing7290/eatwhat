@@ -151,17 +151,18 @@ const persistRememberedLogin = () => {
 
   localStorage.setItem(REMEMBER_LOGIN_KEY, JSON.stringify({
     remember: true,
-    username: form.value.username
+    username: form.value.username.trim()
   }))
 }
 
-const validLoginResponse = result => {
+const validLoginResponse = (result, expectedUsername) => {
   const user = result?.user
   const userId = user?.id || user?._id
   const householdId = user?.householdId || user?.household?.id
   const validId = value => typeof value === 'string' && /^[a-z\d_-]{1,128}$/i.test(value)
-  if (typeof result?.token !== 'string' || !result.token.trim() || !user || typeof user !== 'object' || Array.isArray(user) || !validId(userId) || !validId(householdId)) return false
-  return !(user.householdId && user.household?.id && String(user.householdId).toLowerCase() !== String(user.household.id).toLowerCase())
+  if (typeof result?.token !== 'string' || !result.token.trim() || !user || typeof user !== 'object' || Array.isArray(user) || !validId(userId) || !validId(householdId) || user.username !== expectedUsername) return false
+  const sameHome = id => validId(id) && id.toLowerCase() === householdId.toLowerCase()
+  return (!user.household || sameHome(user.household.id)) && (!result.household || sameHome(result.household.id))
 }
 
 const storedSessionIdentity = () => {
@@ -210,8 +211,9 @@ const onSubmit = async () => {
     if (!valid) return
     try {
       const startingSession = storedSessionIdentity()
-      const res = await api.auth.login({ username: form.value.username.trim(), password: form.value.password })
-      if (!validLoginResponse(res)) throw new Error('登录响应不完整，无法确认账号和小家，请联系管理员检查服务器。')
+      const username = form.value.username.trim()
+      const res = await api.auth.login({ username, password: form.value.password })
+      if (!validLoginResponse(res, username)) throw new Error('登录响应不完整或账号、小家信息不一致，请联系管理员检查服务器。')
       if (storedSessionIdentity() !== startingSession) {
         markSessionStale()
         throw new Error('登录期间其他标签页切换了账号或小家，本次登录未覆盖现有状态。请确认后重新登录。')
