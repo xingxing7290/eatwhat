@@ -6,6 +6,7 @@ import api from '@/services/api';
 import { useDraftGuard } from '@/composables/useDraftGuard';
 import WeeklyPlanMealPicker from '@/components/WeeklyPlanMealPicker.vue';
 import { validWeekLink } from '@/utils/weekLink.mjs';
+import { currentSessionScope, sessionIsCurrent } from '@/services/sessionScope';
 
 const route = useRoute();
 const router = useRouter();
@@ -35,6 +36,12 @@ const refreshButton = ref(null);
 const loadRetryButton = ref(null);
 const draftCard = ref(null);
 const currentCard = ref(null);
+const copyingPlan = ref(false);
+const manualPlanSnapshot = ref('');
+const manualPlanInput = ref(null);
+let planCopyEpoch = 0;
+const clearPlanSnapshot = () => { planCopyEpoch++; manualPlanSnapshot.value = ''; };
+watch(weekStart, clearPlanSnapshot);
 const jumpToCard = card => {
   const element = card?.$el;
   if (!element) return;
@@ -49,6 +56,39 @@ const jumpToDay = (card, date) => {
   target.focus({ preventScroll: true });
 };
 const mealTypes = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐' };
+const copyPlanSnapshot = async kind => {
+  if (copyingPlan.value || loading.value || busy.value || loadError.value) return;
+  const sourcePlan = kind === 'draft' ? draft.value?.preview : current.value?.days;
+  if (!Array.isArray(sourcePlan) || sourcePlan.length !== 7) return;
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
+  const selectedWeek = weekStart.value;
+  const source = document.activeElement;
+  const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
+  const label = kind === 'draft' ? (draftNeedsRebase.value || draftHadUncertainApply.value || applyIssue.value ? '草稿，应用状态需核对' : '尚未应用的草稿') : '上次读取的日历安排';
+  const lines = sourcePlan.flatMap(day => [
+    `${day.date} ${weekdayLabel(day.date)}`,
+    ...Object.entries(mealTypes).map(([type, name]) => {
+      const dishes = (day.meals?.[type] || []).map(item => {
+        const meal = item && typeof item === 'object' && 'meal' in item ? item.meal : item;
+        return clean(meal?.name) || '菜品不可用';
+      });
+      return `${name}：${dishes.length ? dishes.join('、') : '未安排'}`;
+    })
+  ]);
+  const text = [`${selectedWeek} 所在周 · ${label}`, '仅为点击时的菜品快照，不含其他排餐信息；后续变化请重新核对。', ...lines].join('\n');
+  copyingPlan.value = true; clearPlanSnapshot(); const epoch = planCopyEpoch;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (active && epoch === planCopyEpoch && weekStart.value === selectedWeek && sessionIsCurrent(scope)) ElMessage.success('已复制周计划快照，后续变化请重新核对');
+  } catch (_) {
+    if (!active || epoch !== planCopyEpoch || weekStart.value !== selectedWeek || !sessionIsCurrent(scope)) return;
+    manualPlanSnapshot.value = text;
+    await nextTick();
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused === source || !focused.isConnected) { manualPlanInput.value?.textarea?.focus(); manualPlanInput.value?.textarea?.select(); }
+  } finally { copyingPlan.value = false; }
+};
 const draftDirty = computed(() => !!draft.value);
 const busy = computed(() => applying.value || generating.value || changingWeek.value || discarding.value || rebasing.value);
 const uncertain = computed(() => !!applyIssue.value);
@@ -351,8 +391,8 @@ watch(() => route.query.week, value => {
   if (next === monday(weekStart.value)) { weekLinkNotice.value = ''; return; }
   draft.value = null; draftNeedsRebase.value = false; draftHadUncertainApply.value = false; editedDates.value = []; applyIssue.value = ''; weekStart.value = next; weekChoice.value = next; weekLinkNotice.value = ''; load();
 }, { flush: 'sync' });
-onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '周计划链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
-onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListener('focus', refreshCurrentWeek); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
+onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '周计划链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); window.addEventListener('eatwhat-session-changed', clearPlanSnapshot); window.addEventListener('eatwhat-session-expired', clearPlanSnapshot); window.addEventListener('eatwhat-session-adopted', clearPlanSnapshot); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
+onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListener('focus', refreshCurrentWeek); window.removeEventListener('eatwhat-session-changed', clearPlanSnapshot); window.removeEventListener('eatwhat-session-expired', clearPlanSnapshot); window.removeEventListener('eatwhat-session-adopted', clearPlanSnapshot); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
 </script>
 
 <template>
@@ -365,12 +405,13 @@ onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListen
     <el-alert v-if="weekLinkNotice" type="warning" :closable="false" show-icon :title="weekLinkNotice" />
     <el-alert v-if="weekStart && (!canMoveWeek(-1) || !canMoveWeek(1))" type="info" :closable="false" show-icon title="已到达完整周的日期边界，可返回本周。" />
     <div v-if="weekStart" class="shopping-context"><router-link class="week-link" :to="{ name: 'shoppingList', query: { week: monday(weekStart) } }">查看所选周购物清单 →</router-link><p>购物清单不会随排餐变动自动更新，请在清单中点击“从排餐生成”。<span v-if="draftHadUncertainApply">先前应用可能已写入部分日期，请核对日历。</span><span v-else-if="draft">草稿尚未写入日历，不会计入生成结果。</span></p></div>
+    <div v-if="manualPlanSnapshot" class="plan-copy-fallback"><p role="status">自动复制未完成。以下是点击时的快照，之后的修改不会自动更新。</p><el-input ref="manualPlanInput" :model-value="manualPlanSnapshot" type="textarea" :rows="8" readonly aria-label="周计划快照" /><div><el-button @click="manualPlanInput?.textarea?.focus(); manualPlanInput?.textarea?.select()">全选快照</el-button><el-button @click="clearPlanSnapshot">关闭</el-button></div></div>
     <el-alert v-if="calendarUnavailableDates.length" type="info" :closable="false" show-icon title="本周部分日期超出日历支持范围（2000–2100 年），这些日期不能从此处打开日历；周计划仍可查看。" />
 
     <el-alert v-if="applyIssue" type="warning" :closable="false" show-icon :title="applyIssue"><el-button link type="primary" :disabled="loading || !!loadError || !current" @click="applyIssue = ''">已核对，继续</el-button></el-alert>
     <el-alert v-if="current && !versionsAvailable" type="warning" :closable="false" show-icon title="服务器未提供完整的安排版本，暂不能安全应用周计划。" />
     <el-alert v-if="unavailableCount" class="unavailable-alert" type="warning" :closable="false" show-icon :title="`当前周有 ${unavailableCount} 条菜品不可用的排餐，暂不能应用草稿，以免覆盖原有安排。`"><span>请先核对并清除相应餐次，再重新安排。</span><router-link v-if="unavailableCalendarDates.length" class="calendar-link" :to="{ name: 'calendar', query: { date: unavailableCalendarDates[0] } }">前往日历</router-link><span v-if="unavailableCalendarDates.length !== unavailableDates.length">部分日期超出日历支持范围，请联系管理员核对。</span><nav v-if="unavailableCalendarDates.length > 1" class="affected-dates" aria-label="按日期核对周计划"><span>逐日核对：</span><router-link v-for="date in unavailableCalendarDates" :key="date" :to="{ name: 'calendar', query: { date } }" :aria-label="`查看 ${date} 的排餐`">{{ date }}</router-link></nav></el-alert>
-    <el-card v-if="draft" ref="draftCard" class="draft-card plan-anchor" tabindex="-1"><template #header><div class="draft-heading"><div><strong>规则生成草稿</strong><span>{{ draftNeedsRebase ? '保留原草稿供核对，暂不可应用' : '可逐餐调整，应用后才会写入日历' }}</span></div><el-button :disabled="loading || busy" @click="discardDraft">放弃草稿</el-button></div></template>
+    <el-card v-if="draft" ref="draftCard" class="draft-card plan-anchor" tabindex="-1"><template #header><div class="draft-heading"><div><strong>规则生成草稿</strong><span>{{ draftNeedsRebase ? '保留原草稿供核对，暂不可应用' : '可逐餐调整，应用后才会写入日历' }}</span></div><div class="draft-heading-actions"><el-button :loading="copyingPlan" :disabled="loading || busy || !!loadError || !!slotEditor" @click="copyPlanSnapshot('draft')">复制草稿快照</el-button><el-button :disabled="loading || busy" @click="discardDraft">放弃草稿</el-button></div></div></template>
       <p class="recipe-context">{{ draft.generationPolicy === 'priority-wishes-v3' ? '推荐从最多 300 道基础菜品及最多 80 条待完成心愿关联菜品中选取；高优先级心愿权重更高，同分菜品随机排序，重新生成可能相同。请自行核对搭配。' : draft.generationPolicy === 'priority-wishes-v2' ? '推荐从最多 300 道基础菜品及最多 80 条待完成心愿关联菜品中选取；高优先级心愿权重更高，结果仍需自行核对。' : draft.generationPolicy === 'priority-wishes-v1' ? '推荐从最多 300 道基础菜品及最多 80 条待完成心愿关联菜品中选取；心愿按优先级和时间筛选，结果仍需自行核对。' : '推荐范围由服务器决定，可能不包含全部菜品或心愿；请自行核对并调整。' }}</p>
       <p class="recipe-context">点击菜名可在新标签页查看菜谱，原标签页中的草稿会保留；关闭或刷新原页面会丢失草稿。菜谱的修改会直接保存到菜谱库；调整餐次请使用“调整”。</p>
       <el-alert v-if="draftNeedsRebase" class="unavailable-alert" type="warning" :closable="false" show-icon title="这份草稿保留供参考，不能直接应用。请先核对日历，再基于最新安排继续草稿或重新生成。"><el-button link type="primary" :disabled="!!applyIssue || loading || busy || !!loadError || !versionsAvailable || !!unavailableCount" @click="rebaseDraft">基于最新日历继续草稿</el-button></el-alert>
@@ -380,7 +421,7 @@ onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListen
 
     <div v-if="draft" class="draft-footer"><p>检查完七天的餐次后，可在这里确认应用；正式写入前仍会显示影响范围。</p><el-button v-if="current && !loadError" @click="jumpToCard(currentCard)">查看当前日历安排 ↓</el-button><el-button type="primary" :disabled="draftNeedsRebase || loading || busy || !!loadError || !!applyIssue || !versionsAvailable || !!unavailableCount" :loading="applying" @click="applyDraft">确认并应用草稿</el-button></div>
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="`无法读取当前日历安排：${loadError}`"><el-button ref="loadRetryButton" link type="primary" @click="refreshCurrentPlan">重新加载</el-button></el-alert>
-<el-card v-else-if="current" ref="currentCard" class="plan-anchor" tabindex="-1"><template #header><div class="current-heading"><strong>当前日历安排</strong><div class="current-heading-actions"><el-button v-if="draft" @click="jumpToCard(draftCard)">返回草稿 ↑</el-button><el-button ref="refreshButton" :disabled="loading || busy || !!slotEditor" @click="refreshCurrentPlan">刷新当前安排</el-button></div></div></template><p class="recipe-context">刷新可核对家人的最新排餐，不会修改日历或丢弃草稿；点击菜名可在新标签页查看菜谱。</p><nav class="day-jump" aria-label="快速定位当前安排日期"><span>快速定位</span><button v-for="day in current.days" :key="day.date" type="button" :aria-label="`定位当前安排 ${day.date} ${weekdayLabel(day.date)}`" @click="jumpToDay(currentCard, day.date)">{{ weekdayLabel(day.date) }} <small>{{ day.date.slice(5) }}</small></button></nav><div class="plan-grid"><div v-for="day in current.days" :key="day.date" class="day-card" :data-plan-date="day.date" tabindex="-1"><h3><span>{{ weekdayLabel(day.date) }}</span><router-link v-if="calendarSupportsDate(day.date)" class="day-calendar-link" :to="{ name: 'calendar', query: { date: day.date } }" :aria-label="`查看 ${day.date} 的日历安排`">{{ day.date }} ↗</router-link><span v-else class="day-calendar-unavailable">{{ day.date }}</span></h3><div v-for="(label,type) in mealTypes" :key="type" class="slot"><strong>{{ label }}</strong><el-tag v-for="(item,index) in day.meals?.[type] || []" :key="item.meal?._id || item._id || index" effect="plain" class="recipe-tag"><router-link v-if="recipeLinkId(item)" class="recipe-link" :to="{ name: 'MealDetail', params: { id: recipeLinkId(item) } }" target="_blank" rel="noopener noreferrer" :aria-label="`在新标签页查看${day.date}${label}的${item.meal?.name || item.name}菜谱`">{{ item.meal?.name || item.name }}</router-link><span v-else>{{ item.meal?.name || item.name || '菜品不可用' }}</span></el-tag><span v-if="!day.meals?.[type]?.length" class="muted">未安排</span></div><div v-if="day.hints?.length" class="hints"><el-tag v-for="hint in day.hints" :key="hint" type="warning" size="small">{{ hint }}</el-tag></div></div></div></el-card>
+<el-card v-else-if="current" ref="currentCard" class="plan-anchor" tabindex="-1"><template #header><div class="current-heading"><strong>当前日历安排</strong><div class="current-heading-actions"><el-button v-if="draft" @click="jumpToCard(draftCard)">返回草稿 ↑</el-button><el-button :loading="copyingPlan" :disabled="loading || busy || !!slotEditor" @click="copyPlanSnapshot('current')">复制当前安排</el-button><el-button ref="refreshButton" :disabled="loading || busy || !!slotEditor" @click="refreshCurrentPlan">刷新当前安排</el-button></div></div></template><p class="recipe-context">刷新可核对家人的最新排餐，不会修改日历或丢弃草稿；点击菜名可在新标签页查看菜谱。</p><nav class="day-jump" aria-label="快速定位当前安排日期"><span>快速定位</span><button v-for="day in current.days" :key="day.date" type="button" :aria-label="`定位当前安排 ${day.date} ${weekdayLabel(day.date)}`" @click="jumpToDay(currentCard, day.date)">{{ weekdayLabel(day.date) }} <small>{{ day.date.slice(5) }}</small></button></nav><div class="plan-grid"><div v-for="day in current.days" :key="day.date" class="day-card" :data-plan-date="day.date" tabindex="-1"><h3><span>{{ weekdayLabel(day.date) }}</span><router-link v-if="calendarSupportsDate(day.date)" class="day-calendar-link" :to="{ name: 'calendar', query: { date: day.date } }" :aria-label="`查看 ${day.date} 的日历安排`">{{ day.date }} ↗</router-link><span v-else class="day-calendar-unavailable">{{ day.date }}</span></h3><div v-for="(label,type) in mealTypes" :key="type" class="slot"><strong>{{ label }}</strong><el-tag v-for="(item,index) in day.meals?.[type] || []" :key="item.meal?._id || item._id || index" effect="plain" class="recipe-tag"><router-link v-if="recipeLinkId(item)" class="recipe-link" :to="{ name: 'MealDetail', params: { id: recipeLinkId(item) } }" target="_blank" rel="noopener noreferrer" :aria-label="`在新标签页查看${day.date}${label}的${item.meal?.name || item.name}菜谱`">{{ item.meal?.name || item.name }}</router-link><span v-else>{{ item.meal?.name || item.name || '菜品不可用' }}</span></el-tag><span v-if="!day.meals?.[type]?.length" class="muted">未安排</span></div><div v-if="day.hints?.length" class="hints"><el-tag v-for="hint in day.hints" :key="hint" type="warning" size="small">{{ hint }}</el-tag></div></div></div></el-card>
     <div v-else-if="loading" class="calendar-loading" role="status">正在读取所选周的日历安排…</div>
     <WeeklyPlanMealPicker v-if="slotEditor" :date="slotEditor.date" :label="mealTypes[slotEditor.type]" :meals="slotEditor.meals" @cancel="slotEditor = null" @confirm="saveSlot" />
   </div>
@@ -388,6 +429,11 @@ onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListen
 
 <style scoped>
 .recipe-context { color: var(--text-secondary); font-size: 13px; line-height: 1.6; margin: 0 0 12px; }
+.plan-copy-fallback { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-primary); color: var(--text-primary); }
+.plan-copy-fallback p { margin: 0; font-size: 13px; line-height: 1.6; }
+.plan-copy-fallback .el-button { min-height: 44px; }
+.draft-heading > .draft-heading-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.draft-heading-actions .el-button { margin: 0; }
 .current-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .current-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .current-heading-actions .el-button { margin: 0; }
