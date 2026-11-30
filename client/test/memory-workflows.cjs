@@ -28,7 +28,11 @@ async function main () {
         if (deleted) return route.fulfill({ status: 404, json: { code: 'MEMORY_NOT_FOUND', error: '未找到回忆' } })
         data = { _id: 'memory-a', date: '2026-10-28', title: '回忆一' }
       }
-      else if (req.method() === 'POST' && path === '/memories') { saved = req.postData(); data = { _id: 'created' } }
+      else if (req.method() === 'POST' && path === '/memories') {
+        saved = req.postData()
+        const fields = await new Request('http://localhost/', { method: 'POST', headers: { 'content-type': req.headers()['content-type'] }, body: req.postDataBuffer(), duplex: 'half' }).formData()
+        data = { _id: 'created', date: fields.get('date'), mealType: fields.get('mealType'), title: String(fields.get('title') || '').trim(), note: String(fields.get('note') || '').trim(), mood: String(fields.get('mood') || '').trim(), nextImprovement: String(fields.get('nextImprovement') || '').trim(), rating: Number(fields.get('rating')) || 0, actualCookTime: Number(fields.get('actualCookTime')) || 0, mealIds: JSON.parse(fields.get('mealIds') || '[]'), photos: fields.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`) }
+      }
       else if (req.method() === 'DELETE' && path === '/memories/memory-a') {
         assert.equal(JSON.parse(url.searchParams.get('expectedEditVersion')).revision, revision)
         if (deleteMode === 'conflict') { revision = 'v2'; return route.fulfill({ status: 409, json: { code: 'MEMORY_CONFLICT', error: '回忆已变化' } }) }
@@ -133,8 +137,11 @@ async function main () {
     await search.fill('菜品75')
     await dialog.getByText('菜品暂时无法加载', { exact: false }).waitFor({ state: 'hidden' })
     try { await page.getByRole('option', { name: '菜品75', exact: true }).click() } catch (error) { console.error('Meal reads:', reads, 'Visible options:', await page.getByRole('option').allTextContents()); throw error }
+    await dialog.getByRole('textbox', { name: '备注' }).fill('第一行\n第二行')
+    await dialog.getByRole('textbox', { name: '下次改进' }).fill('减少盐\n多加菜')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
+    assert.match(saved, /第一行\r\n第二行/, 'multipart form uses CRLF while the editor retains LF')
     assert.match(saved, /meal-01/); assert.match(saved, /meal-75/)
     await page.getByRole('button', { name: '删除回忆一' }).click()
     await page.getByRole('button', { name: '确定', exact: true }).click()

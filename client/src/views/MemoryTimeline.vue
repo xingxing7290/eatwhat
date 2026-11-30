@@ -580,7 +580,8 @@ const save = async () => {
     const result = editing.value ? await api.memory.update(editing.value.id, fd) : await api.memory.create(fd);
     if (!result?._id && !result?.id) throw new Error('保存响应不完整');
     if (editing.value && (String(result._id || result.id) !== editing.value.id || !validVersion(result))) throw new Error('保存响应不完整');
-    const textMatches = Object.entries(expectedText).every(([key, value]) => result[key] === value);
+    const normalizeLines = value => String(value).replace(/\r\n?/g, '\n');
+    const textMatches = Object.entries(expectedText).every(([key, value]) => typeof result[key] === 'string' && normalizeLines(result[key]) === normalizeLines(value));
     const numbersMatch = Object.entries(expectedNumbers).every(([key, value]) => typeof result[key] === 'number' && result[key] === value);
     const mealsMatch = !expectedMealIds || (Array.isArray(result.mealIds) && result.mealIds.length === expectedMealIds.length && result.mealIds.every((meal, index) => (typeof meal === 'string' ? meal : mealId(meal)) === expectedMealIds[index]));
     const photosMatch = !expectedPhotos || (Array.isArray(result.photos) && result.photos.length === expectedPhotos.length + uploadedCount && result.photos.every(photo => typeof photo === 'string' && !!photo.trim()) && expectedPhotos.every((photo, index) => result.photos[index] === photo));
