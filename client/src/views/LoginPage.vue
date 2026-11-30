@@ -36,6 +36,8 @@
             :prefix-icon="User"
             class="custom-input"
             autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
             :disabled="loading"
             @input="loginError = ''"
           />
@@ -53,18 +55,24 @@
             :prefix-icon="Lock"
             class="custom-input"
             autocomplete="current-password"
+            :aria-describedby="capsLockOn ? 'login-caps-lock' : undefined"
             :disabled="loading"
             @input="loginError = ''"
+            @keydown="updateCapsLock"
+            @keyup="updateCapsLock"
+            @blur="capsLockOn = false"
           >
             <template #suffix>
               <button type="button" class="password-toggle" :disabled="loading" :aria-pressed="showPassword" aria-label="显示密码" @click="showPassword = !showPassword">{{ showPassword ? '隐藏密码' : '显示密码' }}</button>
             </template>
           </el-input>
         </el-form-item>
+        <p v-if="capsLockOn" id="login-caps-lock" class="login-hint" role="status">大写锁定已开启，输入密码时请留意大小写。</p>
 
         <div class="login-options">
-          <el-checkbox v-model="rememberPassword">记住账号</el-checkbox>
+          <el-checkbox v-model="rememberPassword" :disabled="loading" aria-describedby="remember-login-hint">记住账号</el-checkbox>
         </div>
+        <p id="remember-login-hint" class="login-hint remember-hint">勾选后仅在此浏览器保存用户名，不保存密码。</p>
 
         <div v-if="loginError" class="login-error" role="alert">{{ loginError }}</div>
         
@@ -106,6 +114,8 @@ const usernameInput = ref()
 const passwordInput = ref()
 const loading = ref(false)
 const showPassword = ref(false)
+const capsLockOn = ref(false)
+const updateCapsLock = event => { capsLockOn.value = !!event.getModifierState?.('CapsLock') }
 const loginError = ref('')
 const form = ref({ username: '', password: '' })
 const rememberPassword = ref(false)
@@ -361,6 +371,8 @@ onMounted(loadRememberedLogin)
 .password-toggle:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -3px; border-radius: 6px; }
 .password-toggle:disabled { cursor: not-allowed; opacity: 0.6; }
 .login-error { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); line-height: 1.5; overflow-wrap: anywhere; }
+.login-hint { margin: -8px 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.remember-hint { margin: -12px 0 18px; }
 .footer-tips a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 4px; border-radius: 2px; }
 
 .login-options {
