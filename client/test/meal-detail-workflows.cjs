@@ -66,7 +66,7 @@ async function main () {
     await page.getByText('鸡蛋', { exact: true }).waitFor()
     await page.getByText('炒熟', { exact: true }).waitFor()
     await page.getByText('本次已备好 0 / 2 项').waitFor()
-    await page.getByText('备菜标记仅在当前页面保留，刷新后重置。复制当前菜谱快照，不会修改菜谱或购物清单。').waitFor()
+    await page.getByText('备菜标记和筛选仅在当前页面保留，刷新后重置。复制当前菜谱快照，不会修改菜谱或购物清单。').waitFor()
     await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__ingredientCopy = text } } }) })
     await page.getByRole('button', { name: '复制食材清单' }).click()
     const copiedIngredients = await page.evaluate(() => window.__ingredientCopy)

@@ -4,6 +4,14 @@ const path = require('node:path')
 const os = require('node:os')
 
 const base = process.env.EATWHAT_TEST_URL || 'http://127.0.0.1:5178'
+async function editorReceipt (request, id) {
+  const fields = await new Request('http://localhost/', { method: request.method(), headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+  const text = key => String(fields.get(key) || '').trim()
+  const list = key => JSON.parse(fields.get(key) || '[]')
+  const steps = list('steps'); const indexes = list('stepImageIndexes')
+  fields.getAll('stepImages').forEach((_, index) => { steps[indexes[index]].imageUrl = `/uploads/step-${index}.png` })
+  return { _id: id, name: text('name'), description: text('description'), category: text('category'), subcategory: text('subcategory'), tips: text('tips'), servingSize: text('servingSize'), source: text('source'), sourcePath: text('sourcePath'), tags: list('tags'), taste: list('taste'), healthTags: list('healthTags'), prepTime: Number(text('prepTime')) || 0, cookTime: Number(text('cookTime')) || 0, spiceLevel: Number(text('spiceLevel')) || 0, rating: Number(text('rating')) || 0, difficulty: text('difficulty'), favorite: text('favorite') === 'true', imageUrl: fields.has('image') ? '/uploads/cover.png' : text('imageUrl') || '/uploads/fallback.svg', photos: [...list('existingPhotos'), ...fields.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`)], ingredients: list('ingredients'), steps }
+}
 const meals = [
   { _id: 'meal-a', name: '番茄炒蛋', category: '家常菜', description: '家常味道', tags: [], steps: [{ description: '慢慢翻炒', imageUrl: '' }] },
   { _id: 'meal-b', name: '麻婆豆腐', category: '川菜', description: '麻辣鲜香', healthTags: ['高蛋白'] },
@@ -128,7 +136,8 @@ async function main () {
         memoryFixture = [{ _id: 'possibly-saved', date: today, mealType: 'dinner', title: '结果不确定的回忆', photos: [], mealIds: [] }]
         return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试回忆保存未确认' }) })
       }
-      data = { _id: 'memory-new' }
+      const submitted = await new Request('http://localhost/', { method: 'POST', headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+      data = { _id: 'memory-new', date: submitted.get('date'), mealType: submitted.get('mealType'), title: String(submitted.get('title') || '').trim(), mood: String(submitted.get('mood') || '').trim(), note: String(submitted.get('note') || '').trim(), nextImprovement: String(submitted.get('nextImprovement') || '').trim(), rating: Number(submitted.get('rating')) || 0, actualCookTime: Number(submitted.get('actualCookTime')) || 0, mealIds: JSON.parse(submitted.get('mealIds') || '[]'), photos: submitted.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`) }
     }
     else if (method === 'GET' && path === `/schedules/day/${today}` && failSchedule) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试读取失败' }) })
     else if (method === 'GET' && path === `/schedules/day/${today}`) data = dailySchedule
@@ -159,7 +168,7 @@ async function main () {
         writes.push({ path, editor: true, body: request.postData() })
         if (failEditorSave) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '编辑器测试保存未确认' }) })
         if (blockEditorSave) await new Promise(resolve => { releaseEditorSave = resolve })
-        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ _id: 'editor-meal', name: '测试菜谱', ingredients: [{ name: '鸡蛋', amount: '' }], steps: [{ description: '煎熟鸡蛋', imageUrl: '' }] }) })
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(await editorReceipt(request, 'editor-meal')) })
       }
       writes.push({ path, body: request.postDataJSON() })
       if (failMealCreate) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试创建结果不确定' }) })
@@ -168,7 +177,7 @@ async function main () {
     else if (method === 'PUT' && path === '/meals/meal-a') {
       writes.push({ path, editorUpdate: true, body: request.postData() })
       if (conflictMealEdit) return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'MEAL_CONFLICT', error: '菜谱已被更新，请核对最新内容' }) })
-      data = { ...meals[0], name: '更新菜谱' }
+      data = await editorReceipt(request, 'meal-a')
     }
     else if (method === 'PATCH' && (path === '/wishlist/convert-wish/meal' || path === '/wishlist/wish-existing/meal')) {
       writes.push({ path, body: request.postDataJSON() })
@@ -605,7 +614,7 @@ async function main () {
   await page.getByRole('dialog', { name: '记录饭后回忆' }).waitFor()
   assert.equal(await page.locator('input').evaluateAll(items => items.some(item => item.value === '做过一次：番茄炒蛋')), true)
   await page.getByRole('dialog', { name: '记录饭后回忆' }).locator('input[type=file]').setInputFiles([
-    { name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('test') },
+    { name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aKsAAAAASUVORK5CYII=', 'base64') },
     { name: 'not-image.txt', mimeType: 'text/plain', buffer: Buffer.from('test') }
   ])
   await page.waitForFunction(() => document.querySelectorAll('.el-upload-list__item').length === 1)
@@ -640,7 +649,7 @@ async function main () {
   await page.getByRole('dialog', { name: '记录饭后回忆' }).waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: '记录一餐' }).click()
   await page.getByPlaceholder('比如：周五晚上的番茄牛腩').fill('结果不确定的回忆')
-  await page.getByRole('dialog', { name: '记录饭后回忆' }).locator('input[type=file]').setInputFiles({ name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from('test') })
+  await page.getByRole('dialog', { name: '记录饭后回忆' }).locator('input[type=file]').setInputFiles({ name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aKsAAAAASUVORK5CYII=', 'base64') })
   failMemorySave = true
   await page.getByRole('dialog', { name: '记录饭后回忆' }).getByRole('button', { name: '保存' }).click()
   await page.locator('.el-dialog .el-alert').filter({ hasText: '回忆保存结果未确认' }).waitFor()
@@ -733,7 +742,7 @@ async function main () {
   await page.getByAltText('菜品封面预览').waitFor()
   const galleryUpload = page.locator('.side-column .el-card').nth(1).locator('input[type=file]')
   await galleryUpload.setInputFiles([
-    { name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('valid') },
+    { name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aKsAAAAASUVORK5CYII=', 'base64') },
     { name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('bad') }
   ])
   await page.waitForFunction(() => document.querySelectorAll('.side-column .el-upload-list__item').length === 1)
@@ -852,7 +861,8 @@ async function main () {
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await page.getByText('保存成功').waitFor()
   assert.equal(await page.getByPlaceholder('给你们的小家取个名字').inputValue(), '尚未保存的小家')
-  assert.equal(await page.locator('.member-item > span').innerText(), '新的昵称')
+  assert.equal(await page.locator('.member-item .member-name').innerText(), '新的昵称')
+  assert.equal(await page.locator('.member-item .member-self').innerText(), '我')
   await page.getByRole('button', { name: '刷新', exact: true }).first().click()
   await page.getByText('刷新会放弃未保存的昵称、小家名称和待上传头像。').waitFor()
   await page.getByRole('button', { name: '继续编辑' }).click()
@@ -1079,7 +1089,7 @@ async function main () {
       registrations.push(route.request().postDataJSON())
       if (holdRegistration) await new Promise(resolve => { releaseRegister = resolve })
       if (failRegistration) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试注册结果不确定' }) })
-      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ user: { id: 'new-user' } }) })
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ user: { id: 'new-user', username: registrations.at(-1).username, householdId: 'home-a' }, household: { id: 'home-a', inviteCode: registrations.at(-1).inviteCode || 'NEWCODE', members: [{ _id: 'new-user' }] } }) })
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   })

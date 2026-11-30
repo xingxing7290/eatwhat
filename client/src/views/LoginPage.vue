@@ -213,7 +213,7 @@ const onSubmit = async () => {
       const startingSession = storedSessionIdentity()
       const username = form.value.username.trim()
       const res = await api.auth.login({ username, password: form.value.password })
-      if (!validLoginResponse(res, username)) throw new Error('登录响应不完整或账号、小家信息不一致，请联系管理员检查服务器。')
+      if (!validLoginResponse(res, username)) throw new Error('登录响应不完整或信息不一致，无法确认账号和小家，请联系管理员检查服务器。')
       if (storedSessionIdentity() !== startingSession) {
         markSessionStale()
         throw new Error('登录期间其他标签页切换了账号或小家，本次登录未覆盖现有状态。请确认后重新登录。')

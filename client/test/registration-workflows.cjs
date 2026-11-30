@@ -14,6 +14,7 @@ async function main () {
         calls++
         if (mode === 'invalid') return route.fulfill({ status: 400, json: { error: '邀请码无效' } })
         if (mode === 'duplicate') return route.fulfill({ status: 409, json: { error: '用户名已存在' } })
+        if (mode === 'valid' || mode === 'wrong-home') return route.fulfill({ json: { user: { id: 'u1', username: 'tester', householdId: mode === 'wrong-home' ? 'home-b' : 'home-a' }, household: { id: 'home-a', inviteCode: 'HOMEA1', members: [{ _id: 'u1' }] } } })
         return route.fulfill({ status: 503, json: { error: '响应丢失' } })
       }
       return route.fulfill({ json: {} })
@@ -124,6 +125,22 @@ async function main () {
     await page.waitForURL('**/login?username=another')
     assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'another')
     assert.equal(await page.getByLabel('密码', { exact: true }).inputValue(), '')
+    for (const scenario of ['wrong-home', 'valid']) {
+      mode = scenario
+      if (scenario === 'valid') { page.once('dialog', dialog => dialog.accept()); await page.goto(`${base}/login`) }
+      await page.goto(`${base}/apply-account#invite=HOMEA1`)
+      await page.getByLabel('用户名', { exact: true }).fill('tester')
+      await page.getByLabel('密码', { exact: true }).fill('secret123')
+      await page.getByLabel('确认密码', { exact: true }).fill('secret123')
+      await page.getByRole('button', { name: '创建账号', exact: true }).click()
+      if (scenario === 'wrong-home') {
+        await page.getByText('注册结果未确认').waitFor()
+        assert.equal(new URL(page.url()).pathname, '/apply-account', 'inconsistent household must not be confirmed')
+      } else {
+        await page.waitForURL('**/login?username=tester')
+        assert.equal(await page.getByLabel('密码', { exact: true }).inputValue(), '')
+      }
+    }
     const inviteContext = await browser.newContext()
     const invited = await inviteContext.newPage()
     await invited.goto(`${base}/login`)

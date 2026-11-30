@@ -36,7 +36,7 @@ async function main () {
       if (url.pathname === '/api/uploads/valid.svg') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>' })
       if (url.pathname === '/api/meals/meal-a') {
         if (route.request().method() === 'PUT') recipeWrites++
-        return route.fulfill({ json: { _id: 'meal-a', name: '番茄炒蛋', ingredients: [], steps: [], photos: [], tags: [], healthTags: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } } })
+        return route.fulfill({ json: { _id: 'meal-a', name: '番茄炒蛋', description: '', category: '', subcategory: '', tips: '', servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: '/uploads/fallback.svg', ingredients: [], steps: [], photos: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } } })
       }
       if (url.pathname === '/api/memories') {
         if (url.searchParams.has('mealId')) return route.fulfill({ json: [] })
@@ -143,11 +143,13 @@ async function main () {
     assert.equal(recipeWrites, 0, 'refresh must not write to recipes')
     await page.locator('.meal-image').getByText('图片暂不可用').waitFor()
     await page.locator('.feature-image').getByText('图片暂不可用').waitFor()
+    await page.locator('.photo-card').scrollIntoViewIfNeeded()
     await page.locator('.photo-card').getByText('图片暂不可用').waitFor()
     assert.match(await page.locator('.photo-card').getAttribute('href'), /photo-album/)
     await page.evaluate(() => { window.__oldReviewImages = [document.querySelector('.feature-image img'), document.querySelector('.photo-card img')] })
     scenario = 'noimage'; await refreshButton.click()
     await page.locator('.meal-image').getByText('暂无菜图').waitFor()
+    await page.locator('.photo-card').scrollIntoViewIfNeeded()
     await page.locator('.photo-card img').evaluate(img => img.decode())
     await page.evaluate(() => { for (const img of window.__oldReviewImages) { if (img.isConnected) throw new Error('old image was not removed'); img.dispatchEvent(new Event('error')) } })
     assert.equal(await page.locator('.feature-image .image-notice, .photo-image-notice').count(), 0, 'successfully loaded photos must not show a stale failure notice')
@@ -206,6 +208,10 @@ async function main () {
     await navigation.getByRole('button', { name: '下个月' }).click()
     await page.getByText('2026 年 10 月 · OUR STORY', { exact: true }).waitFor()
     await navigation.getByRole('button', { name: '下个月' }).click()
+    await page.getByText('2026 年 11 月 · OUR STORY', { exact: true }).waitFor()
+    await page.getByRole('radio', { name: '年度' }).focus(); await page.keyboard.press('Space')
+    await page.getByText('2026 年 · OUR STORY', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '查看 2026 年 11 月回顾' }).click()
     await page.getByText('2026 年 11 月 · OUR STORY', { exact: true }).waitFor()
     await page.getByRole('radio', { name: '年度' }).focus(); await page.keyboard.press('Space')
     await page.getByText('2026 年 · OUR STORY', { exact: true }).waitFor()

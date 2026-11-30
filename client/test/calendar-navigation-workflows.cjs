@@ -19,7 +19,7 @@ async function main () {
     })
     const errors = []; const reads = []; page.on('pageerror', error => errors.push(error.message))
     let recipeWrites = 0; let failToday = false
-    const recipe = { _id: 'recipe-a', name: '家常菜', ingredients: [], steps: [], photos: [], tags: [], healthTags: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
+    const recipe = { _id: 'recipe-a', name: '家常菜', description: '', category: '', subcategory: '', tips: '', servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: '/uploads/fallback.svg', ingredients: [], steps: [], photos: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
     await page.route('**/api/**', route => {
       const url = new URL(route.request().url()); const path = url.pathname.replace(/^\/api/, '')
       if (path === '/auth/household-scope') return route.fulfill({ json: { supportsHouseholdScope: true, householdId: 'h1' } })
@@ -91,6 +91,10 @@ async function main () {
     await page.evaluate(() => { document.documentElement.classList.remove('dark'); document.querySelector('.app-container').classList.remove('dark-mode'); document.documentElement.dataset.theme = 'cream' })
     await page.setViewportSize({ width: 1280, height: 844 })
     await page.getByRole('link', { name: '查看2026-12-31晚餐的家常菜菜谱' }).waitFor()
+    await page.getByLabel('定位本月日期').selectOption('2026-12-30')
+    await page.waitForURL('**/calendar?date=2026-12-30')
+    await page.getByLabel('定位本月日期').selectOption('2026-12-31')
+    await page.waitForURL('**/calendar?date=2026-12-31')
     await page.setViewportSize({ width: 390, height: 844 })
     await recipeLink.click()
     await page.getByRole('heading', { name: '家常菜' }).waitFor()

@@ -34,7 +34,12 @@ async function main () {
         submittedIngredients = match && JSON.parse(match[1])
         const stepMatch = request.postData()?.match(/name="steps"\r\n\r\n([^\r]*)/)
         submittedSteps = stepMatch && JSON.parse(stepMatch[1])
-        return route.fulfill({ json: { ...meal('b'), ingredients: submittedIngredients, steps: submittedSteps } })
+        const fields = await new Request('http://localhost/', { method: 'PUT', headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+        const text = key => String(fields.get(key) || '').trim()
+        const list = key => JSON.parse(fields.get(key) || '[]')
+        const steps = list('steps'); const indexes = list('stepImageIndexes')
+        fields.getAll('stepImages').forEach((_, index) => { steps[indexes[index]].imageUrl = `/uploads/step-${index}.png` })
+        return route.fulfill({ json: { ...meal('b'), name: text('name'), description: text('description'), category: text('category'), subcategory: text('subcategory'), tips: text('tips'), servingSize: text('servingSize'), source: text('source'), sourcePath: text('sourcePath'), tags: list('tags'), taste: list('taste'), healthTags: list('healthTags'), prepTime: Number(text('prepTime')) || 0, cookTime: Number(text('cookTime')) || 0, spiceLevel: Number(text('spiceLevel')) || 0, rating: Number(text('rating')) || 0, difficulty: text('difficulty'), favorite: text('favorite') === 'true', imageUrl: fields.has('image') ? '/uploads/cover.png' : text('imageUrl') || '/uploads/fallback.svg', photos: [...list('existingPhotos'), ...fields.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`)], ingredients: submittedIngredients, steps } })
       }
       if (request.method() !== 'GET') writes++
       return route.fulfill({ json: path === '/meal-image-issues' ? [] : {} })

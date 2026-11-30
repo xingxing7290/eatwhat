@@ -13,7 +13,7 @@ async function main () {
     await page.addInitScript(() => { localStorage.setItem('token', 'test-token'); localStorage.setItem('user', JSON.stringify({ id: 'u1', householdId: 'h1', username: 'test' })) })
     let date = '2026-10-28'; let suggested = 'meal-a'; let wishTitle = '家人想吃的菜'; let archived = false; let mode = 'valid'; let calls = 0; let release
     let recipeWrites = 0
-    const recipe = { _id: 'meal-a', name: '家常菜', ingredients: [], steps: [], photos: [], tags: [], healthTags: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
+    const recipe = { _id: 'meal-a', name: '家常菜', description: '', category: '', subcategory: '', tips: '', servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: '/uploads/fallback.svg', ingredients: [], steps: [], photos: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
     const meals = { breakfast: [], lunch: [], dinner: [] }
     const summary = () => {
       const today = new Date(`${date}T00:00:00Z`); const monday = today.getTime() - ((today.getUTCDay() + 6) % 7) * 86400000
@@ -138,6 +138,7 @@ async function main () {
     for (const safeMode of ['reordered', 'unknown']) {
       mode = safeMode
       await page.getByRole('button', { name: '重新加载' }).click()
+      await page.waitForFunction(() => document.querySelector('.dashboard-page')?.getAttribute('aria-busy') === 'false')
       await page.getByRole('button', { name: '刷新饭桌' }).waitFor()
       assert.equal(await page.locator('.dashboard-grid').isVisible(), true, `${safeMode} must not be treated as a confirmed discrepancy`)
       mode = 'inconsistent'; await page.getByRole('button', { name: '刷新饭桌' }).click()

@@ -19,6 +19,8 @@ async function main () {
         if (mode === 'missing-scope') return route.fulfill({ json: { token: 'x', user: { id: 'u1' } } })
         if (mode === 'mismatched-scope') return route.fulfill({ json: { token: 'x', user: { id: 'u1', householdId: 'home-a', household: { id: 'home-b' } } } })
         if (mode === 'missing-user-id') return route.fulfill({ json: { token: 'x', user: { householdId: 'home-a' } } })
+        if (mode === 'wrong-user') return route.fulfill({ json: { token: 'x', user: { id: 'u1', username: 'someone-else', householdId: 'home-a' } } })
+        if (mode === 'wrong-top-home') return route.fulfill({ json: { token: 'x', user: { id: 'u1', username: 'test', householdId: 'home-a' }, household: { id: 'home-b' } } })
         return route.fulfill({ json: { token: 'token', user: { id: 'u1', householdId: 'home-a', username: 'test' } } })
       }
       if (path === '/api/auth/household-scope') return route.fulfill({ json: { supportsHouseholdScope: true, householdId: 'home-a' } })
@@ -91,7 +93,7 @@ async function main () {
     mode = 'malformed'; await password.press('Enter')
     await page.getByRole('alert').getByText('登录响应不完整').waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('token')), null)
-    for (const badMode of ['missing-scope', 'mismatched-scope', 'missing-user-id']) {
+    for (const badMode of ['missing-scope', 'mismatched-scope', 'missing-user-id', 'wrong-user', 'wrong-top-home']) {
       mode = badMode
       await password.press('Enter')
       await page.getByRole('alert').getByText('无法确认账号和小家', { exact: false }).waitFor()
