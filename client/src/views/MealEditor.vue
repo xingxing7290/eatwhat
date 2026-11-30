@@ -432,6 +432,9 @@ const submit = async () => {
       const expectedNumbers = { prepTime: numberOrZero(form.prepTime), cookTime: numberOrZero(form.cookTime), spiceLevel: Math.min(numberOrZero(form.spiceLevel), 5), rating: Math.min(numberOrZero(form.rating), 5) };
       const expectedDifficulty = ['easy', 'medium', 'hard'].includes(form.difficulty) ? form.difficulty : '';
       const expectedFavorite = !!form.favorite;
+      const expectedPhotos = form.existingPhotos.map(photo => String(photo || '').trim()).filter(Boolean);
+      const uploadedPhotos = photoFiles.value.filter(file => file.raw).length;
+      const expectedCover = imageFile.value?.raw ? '' : String(form.imageUrl || '').trim();
       const validateReceipt = meal => {
         const id = meal?._id || meal?.id;
         const household = meal?.householdId?._id || meal?.householdId?.id || meal?.householdId;
@@ -441,7 +444,11 @@ const submit = async () => {
         const fieldsMatch = textFields.every(key => typeof meal?.[key] === 'string' && meal[key] === expectedText[key]) &&
           listFields.every(key => Array.isArray(meal?.[key]) && meal[key].length === expectedLists[key].length && meal[key].every((value, index) => value === expectedLists[key][index])) &&
           Object.entries(expectedNumbers).every(([key, value]) => typeof meal?.[key] === 'number' && meal[key] === value) && meal?.difficulty === expectedDifficulty && meal?.favorite === expectedFavorite;
-        if (!meal || typeof id !== 'string' || !/^[a-z\d_-]{1,128}$/i.test(id) || (expectedId && normalizeId(id) !== normalizeId(expectedId)) || typeof meal.name !== 'string' || meal.name.trim() !== expectedName || (household != null && expectedHousehold && normalizeId(String(household)) !== normalizeId(expectedHousehold)) || !ingredientsMatch || !stepsMatch || !fieldsMatch) {
+        const remainingPhotos = Array.isArray(meal?.photos) ? [...meal.photos] : [];
+        const existingPhotosMatch = expectedPhotos.every(photo => { const index = remainingPhotos.indexOf(photo); if (index < 0) return false; remainingPhotos.splice(index, 1); return true; });
+        const photosMatch = Array.isArray(meal?.photos) && meal.photos.every(photo => typeof photo === 'string' && !!photo.trim()) && existingPhotosMatch && remainingPhotos.length >= uploadedPhotos;
+        const coverMatches = typeof meal?.imageUrl === 'string' && !!meal.imageUrl.trim() && (!expectedCover || meal.imageUrl === expectedCover);
+        if (!meal || typeof id !== 'string' || !/^[a-z\d_-]{1,128}$/i.test(id) || (expectedId && normalizeId(id) !== normalizeId(expectedId)) || typeof meal.name !== 'string' || meal.name.trim() !== expectedName || (household != null && expectedHousehold && normalizeId(String(household)) !== normalizeId(expectedHousehold)) || !ingredientsMatch || !stepsMatch || !fieldsMatch || !photosMatch || !coverMatches) {
           throw { code: 'MEAL_RECEIPT_UNCONFIRMED', message: '菜品保存回执不完整或不一致' };
         }
       };
