@@ -224,7 +224,12 @@ const onSubmit = async () => {
       else ElMessage.warning('登录成功，但无法更新本浏览器的记住账号设置，请检查浏览器存储。')
       const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
       let redirect = '/'
-      try { if (requested.startsWith('/') && !requested.startsWith('//') && !/[\\\r\n]/.test(requested) && router.resolve(requested).matched.length) redirect = requested } catch (_) { /* Keep the default destination. */ }
+      try {
+        if (requested.startsWith('/') && !requested.startsWith('//') && !/[\\\r\n]/.test(requested)) {
+          const resolved = router.resolve(requested)
+          if (resolved.matched.length && !['login', 'accountApply'].includes(resolved.name)) redirect = requested
+        }
+      } catch (_) { /* Keep the default destination. */ }
       redirectAfterLogin.value = redirect
       loginComplete.value = true
       form.value.password = ''
