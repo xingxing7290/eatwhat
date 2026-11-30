@@ -154,6 +154,13 @@ const categoryOptions = computed(() => {
   });
   return Array.from(set);
 });
+// This only narrows the sidebar; it must not change the catalog query or page.
+const categorySearch = ref('');
+const visibleCategories = computed(() => {
+  const query = categorySearch.value.trim().toLocaleLowerCase();
+  return query ? categoryOptions.value.filter(category => String(category).toLocaleLowerCase().includes(query)) : categoryOptions.value;
+});
+const selectedCategoryHidden = computed(() => !!selectedCategory.value && !!categorySearch.value.trim() && !visibleCategories.value.includes(selectedCategory.value));
 const categoryCounts = computed(() => {
   if (!categoryReady.value || categoryLoadFailed.value || categoryLoading.value || !Array.isArray(mealStore.categories)) return null;
   const counts = new Map(); const pairs = new Set();
@@ -898,11 +905,12 @@ onBeforeUnmount(() => {
     <div class="catalog-layout">
       <aside ref="categorySidebar" class="category-sidebar" aria-label="菜品分类">
         <div class="category-heading">菜品分类</div>
+        <div class="category-search"><label for="category-search-input">查找分类</label><input id="category-search-input" v-model="categorySearch" type="search" maxlength="100" placeholder="分类名称" aria-describedby="category-search-hint" /><p id="category-search-hint">只查找侧栏分类，不影响菜品搜索。</p><p v-if="categorySearch.trim()" role="status">{{ visibleCategories.length ? `找到 ${visibleCategories.length} 个分类` : '没有匹配的分类' }}<span v-if="selectedCategoryHidden">；已选分类仍生效。</span></p></div>
         <nav class="category-list" aria-label="选择菜品分类">
           <button type="button" data-sidebar-kind="all" :class="{ active: !selectedCategory && !uncategorized && !favoriteOnly }" :aria-pressed="!selectedCategory && !uncategorized && !favoriteOnly" @click="selectedCategory = ''; uncategorized = false; favoriteOnly = false">全部分类</button>
           <button type="button" data-sidebar-kind="favorite" :class="{ active: favoriteOnly }" :aria-pressed="favoriteOnly" @click="selectedCategory = ''; uncategorized = false; favoriteOnly = !favoriteOnly">我的收藏</button>
           <button type="button" data-sidebar-kind="uncategorized" :class="{ active: uncategorized }" :aria-pressed="uncategorized" aria-label="未填写分类" :aria-description="categoryCounts ? `分类总数 ${categoryCounts.get('') || 0} 道` : undefined" @click="selectedCategory = ''; uncategorized = true; favoriteOnly = false"><span>未填写分类</span><small v-if="categoryCounts" aria-hidden="true">{{ categoryCounts.get('') || 0 }}</small></button>
-          <button v-for="category in categoryOptions" :key="category" type="button" data-sidebar-kind="category" :data-category="category" :class="{ active: selectedCategory === category }" :aria-pressed="selectedCategory === category" :aria-label="category === '未填写分类' ? '分类：未填写分类' : category" :aria-description="categoryCounts && categoryCounts.has(category) ? `分类总数 ${categoryCounts.get(category)} 道` : undefined" @click="uncategorized = false; favoriteOnly = false; selectedCategory = category"><span>{{ category === '未填写分类' ? '分类：未填写分类' : category }}</span><small v-if="categoryCounts && categoryCounts.has(category)" aria-hidden="true">{{ categoryCounts.get(category) }}</small></button>
+          <button v-for="category in visibleCategories" :key="category" type="button" data-sidebar-kind="category" :data-category="category" :class="{ active: selectedCategory === category }" :aria-pressed="selectedCategory === category" :aria-label="category === '未填写分类' ? '分类：未填写分类' : category" :aria-description="categoryCounts && categoryCounts.has(category) ? `分类总数 ${categoryCounts.get(category)} 道` : undefined" @click="uncategorized = false; favoriteOnly = false; selectedCategory = category"><span>{{ category === '未填写分类' ? '分类：未填写分类' : category }}</span><small v-if="categoryCounts && categoryCounts.has(category)" aria-hidden="true">{{ categoryCounts.get(category) }}</small></button>
         </nav>
         <p v-if="categoryCounts" class="category-count-note">数字为上次更新时的分类总数，不随搜索和筛选变化。</p>
         <button v-if="!categoryLoadFailed" ref="categoryRefreshButton" class="category-refresh" type="button" :disabled="categoryLoading" @click="loadCategories">{{ categoryLoading ? '正在更新' : '更新分类' }}</button>
@@ -2342,6 +2350,11 @@ onBeforeUnmount(() => {
 .catalog-layout { display: grid; grid-template-columns: minmax(130px, 180px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .category-sidebar { position: sticky; top: calc(var(--header-height, 64px) + 12px); max-height: calc(100vh - var(--header-height, 64px) - 24px); overflow-y: auto; padding: 18px 12px; border: 1px solid rgba(224,159,103,.18); border-radius: 24px; background: var(--bg-primary); box-shadow: 0 16px 38px rgba(117,78,58,.09); }
 .category-heading { padding: 0 10px 12px; color: var(--text-secondary); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.category-search { display: grid; gap: 5px; padding: 0 5px 12px; color: var(--text-secondary); font-size: 12px; }
+.category-search label { color: var(--text-primary); font-weight: 700; }
+.category-search input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); font: inherit; }
+.category-search input:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.category-search p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .category-list { display: flex; flex-direction: column; gap: 5px; }
 .category-list button { width: 100%; border: 0; border-radius: 14px; background: transparent; color: var(--text-secondary); padding: 11px 12px; text-align: left; font: inherit; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
 .category-list button[data-sidebar-kind="category"], .category-list button[data-sidebar-kind="uncategorized"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 4px; }
