@@ -3,6 +3,14 @@ const { chromium } = require('playwright')
 const { contrast } = require('./contrast-helpers.cjs')
 const base = process.env.EATWHAT_TEST_URL || 'http://127.0.0.1:5179'
 if (!/^http:\/\/127\.0\.0\.1:(5178|5179)$/.test(base)) throw new Error('Catalog checks require a local server')
+async function editorReceipt (request, id) {
+  const fields = await new Request('http://localhost/', { method: request.method(), headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+  const text = key => String(fields.get(key) || '').trim()
+  const list = key => JSON.parse(fields.get(key) || '[]')
+  const steps = list('steps'); const indexes = list('stepImageIndexes')
+  fields.getAll('stepImages').forEach((_, index) => { steps[indexes[index]].imageUrl = `/uploads/step-${index}.png` })
+  return { _id: id, name: text('name'), description: text('description'), category: text('category'), subcategory: text('subcategory'), tips: text('tips'), servingSize: text('servingSize'), source: text('source'), sourcePath: text('sourcePath'), tags: list('tags'), taste: list('taste'), healthTags: list('healthTags'), prepTime: Number(text('prepTime')) || 0, cookTime: Number(text('cookTime')) || 0, spiceLevel: Number(text('spiceLevel')) || 0, rating: Number(text('rating')) || 0, difficulty: text('difficulty'), favorite: text('favorite') === 'true', imageUrl: fields.has('image') ? '/uploads/cover.png' : text('imageUrl') || '/uploads/fallback.svg', photos: [...list('existingPhotos'), ...fields.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`)], ingredients: list('ingredients'), steps }
+}
 async function main () {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined })
   try {
@@ -34,7 +42,11 @@ async function main () {
         const current = Number(url.searchParams.get('page') || 1); const limit = Number(url.searchParams.get('limit') || 8)
         return route.fulfill({ json: { data: rows.slice((current - 1) * limit, current * limit), total: rows.length, page: current, limit } }).catch(() => {})
       }
-      if (path.startsWith('/meals/')) return route.fulfill({ json: meals.find(meal => path === `/meals/${meal._id}`) || {} })
+      if (path.startsWith('/meals/')) {
+        const meal = meals.find(item => path === `/meals/${item._id}`)
+        if (meal && req.method() === 'PUT') return route.fulfill({ json: await editorReceipt(req, meal._id) })
+        return route.fulfill({ json: meal || {} })
+      }
       return route.fulfill({ json: {} })
     })
     await page.goto(`${base}/meals`)

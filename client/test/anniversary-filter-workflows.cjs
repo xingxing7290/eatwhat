@@ -85,7 +85,7 @@ async function main () {
     const invalid = page.locator('.menu-card').filter({ hasText: '日期旧记录' }); await invalid.getByText('日期待核对', { exact: true }).waitFor()
     await invalid.getByRole('button', { name: '编辑日期旧记录' }).click()
     const editor = page.getByRole('dialog', { name: '编辑纪念日菜单' }); await editor.getByRole('button', { name: '保存', exact: true }).click()
-    await page.getByText('请填写标题和有效日期').waitFor(); assert.equal(writes, 0)
+    await editor.getByText('请选择有效日期，其他内容会保留。').waitFor(); assert.equal(writes, 0)
     await editor.getByRole('button', { name: '取消', exact: true }).click()
     await filters.getByRole('button', { name: '全部', exact: true }).click()
     await page.getByRole('button', { name: '编辑生日晚餐' }).click()
