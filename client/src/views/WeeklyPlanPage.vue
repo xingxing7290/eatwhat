@@ -41,7 +41,7 @@ const manualPlanSnapshot = ref('');
 const manualPlanInput = ref(null);
 let planCopyEpoch = 0;
 const clearPlanSnapshot = () => { planCopyEpoch++; manualPlanSnapshot.value = ''; };
-watch(weekStart, clearPlanSnapshot);
+watch(weekStart, clearPlanSnapshot, { flush: 'sync' });
 const jumpToCard = card => {
   const element = card?.$el;
   if (!element) return;
@@ -391,8 +391,8 @@ watch(() => route.query.week, value => {
   if (next === monday(weekStart.value)) { weekLinkNotice.value = ''; return; }
   draft.value = null; draftNeedsRebase.value = false; draftHadUncertainApply.value = false; editedDates.value = []; applyIssue.value = ''; weekStart.value = next; weekChoice.value = next; weekLinkNotice.value = ''; load();
 }, { flush: 'sync' });
-onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '周计划链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); window.addEventListener('eatwhat-session-changed', clearPlanSnapshot); window.addEventListener('eatwhat-session-expired', clearPlanSnapshot); window.addEventListener('eatwhat-session-adopted', clearPlanSnapshot); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
-onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListener('focus', refreshCurrentWeek); window.removeEventListener('eatwhat-session-changed', clearPlanSnapshot); window.removeEventListener('eatwhat-session-expired', clearPlanSnapshot); window.removeEventListener('eatwhat-session-adopted', clearPlanSnapshot); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
+onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '周计划链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); window.addEventListener('eatwhat-session-changed', clearPlanSnapshot); window.addEventListener('eatwhat-session-expired', clearPlanSnapshot); window.addEventListener('eatwhat-session-adopted', clearPlanSnapshot); window.addEventListener('eatwhat-session-user-updated', clearPlanSnapshot); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
+onBeforeUnmount(() => { active = false; loadSequence++; window.removeEventListener('focus', refreshCurrentWeek); window.removeEventListener('eatwhat-session-changed', clearPlanSnapshot); window.removeEventListener('eatwhat-session-expired', clearPlanSnapshot); window.removeEventListener('eatwhat-session-adopted', clearPlanSnapshot); window.removeEventListener('eatwhat-session-user-updated', clearPlanSnapshot); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
 </script>
 
 <template>
