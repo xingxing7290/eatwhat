@@ -321,7 +321,7 @@ const scrollToTarget = () => {
   const target = [...document.querySelectorAll('.calendar-page .target-date')].find(element => element.getClientRects().length);
   if (target) scrollElementIntoView(target, { containerSelector: target.classList.contains('date-cell') ? '.calendar-grid' : null });
 };
-const jumpToMobileDate = event => {
+const jumpToDate = event => {
   const date = event.target.value;
   event.target.value = '';
   if (isLoading.value || blocked.value || loadError.value || !calendarDays.value.some(day => day && format(day, 'yyyy-MM-dd') === date)) return;
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
         </el-button>
       </div>
       <div class="mobile-date-tools"><label class="mobile-date-jump"><span>日期</span>
-        <select aria-label="跳转到本月日期" :disabled="isLoading || blocked || !!loadError || !mobileJumpDates.length" @change="jumpToMobileDate">
+        <select aria-label="跳转到本月日期" :disabled="isLoading || blocked || !!loadError || !mobileJumpDates.length" @change="jumpToDate">
           <option value="">{{ mobileJumpDates.length ? '选择日期' : '本月没有已安排日期' }}</option>
           <option v-for="day in mobileJumpDates" :key="format(day, 'yyyy-MM-dd')" :value="format(day, 'yyyy-MM-dd')">{{ format(day, 'M月d日') }} · 周{{ weekDays[getDay(day)] }} · {{ plannedSlotCount(day) ? `已安排 ${plannedSlotCount(day)} 餐` : '未安排' }}</option>
         </select>
@@ -634,6 +634,7 @@ onBeforeUnmount(() => {
       <span>已显示 <strong>{{ monthSummary.days }}</strong> 天安排</span>
       <span>共 <strong>{{ monthSummary.slots }}</strong> 个餐次</span>
       <small>以最近一次读取为准</small>
+      <label class="desktop-date-jump"><span>定位日期</span><select aria-label="定位本月日期" :disabled="blocked" @change="jumpToDate"><option value="">选择日期</option><option v-for="day in calendarDays.filter(Boolean)" :key="format(day, 'yyyy-MM-dd')" :value="format(day, 'yyyy-MM-dd')">{{ format(day, 'M月d日') }} · 周{{ weekDays[getDay(day)] }} · {{ plannedSlotCount(day) ? `已安排 ${plannedSlotCount(day)} 餐` : '未安排' }}</option></select></label>
     </div>
     <el-skeleton v-if="!loadError" :loading="isLoading" animated>
       <template #default>
@@ -1716,5 +1717,9 @@ onBeforeUnmount(() => {
 .month-summary-title { font-weight: 700; }
 .month-summary strong { font-size: 16px; }
 .month-summary small { color: var(--text-primary); font-size: 12px; }
+.desktop-date-jump { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; }
+.desktop-date-jump select { min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; }
+.desktop-date-jump select:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (max-width: 768px) { .desktop-date-jump { display: none; } }
 @media (max-width: 400px) { .wishlist-reminders li { flex-wrap: wrap; } }
 </style>
