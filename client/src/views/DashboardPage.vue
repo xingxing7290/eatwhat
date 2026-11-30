@@ -28,6 +28,16 @@ const scheduledRecipeId = item => {
 const wishMealId = item => item?.mealId?.archived === true ? '' : mealId(item?.mealId);
 const wishDescription = item => item?.mealId?.archived === true ? '关联菜品已移入回收站，请先核对' : wishMealId(item) ? (item.mealId?.name || item.note || '可以安排到今天晚餐') : '尚无法安排，请在想吃清单中核对菜品';
 const plannedSlots = computed(() => (summary.value?.week?.days || []).reduce((count, day) => count + Object.keys(mealTypeText).filter(type => day.meals?.[type]?.length).length, 0));
+const nextOpenDay = computed(() => {
+  const data = summary.value;
+  if (!data) return null;
+  for (const day of data.week.days) {
+    if (day.date < data.today) continue;
+    const missing = Object.entries(mealTypeText).filter(([type]) => !day.meals[type].length).map(([, label]) => label);
+    if (missing.length) return { date: day.date, missing };
+  }
+  return null;
+});
 const loadError = ref('');
 let loadRequest = null;
 let active = true;
@@ -221,6 +231,8 @@ onBeforeUnmount(() => { active = false; window.removeEventListener('focus', onRe
             <span>{{ ['breakfast','lunch','dinner'].filter(t => day.meals?.[t]?.length).length }} 餐</span>
           </router-link>
         </div>
+        <div class="next-open-day"><template v-if="nextOpenDay"><div><strong>接下来可以安排</strong><p>{{ nextOpenDay.date }} {{ weekdayText(nextOpenDay.date) }} · {{ nextOpenDay.missing.join('、') }}未排菜</p></div><router-link :to="{ name: 'calendar', query: { date: nextOpenDay.date } }" :aria-label="`查看 ${nextOpenDay.date} 日历，${nextOpenDay.missing.join('、')}未排菜`">查看当天 →</router-link></template><p v-else>从今天到本周末，每个餐次都已有菜品。</p></div>
+        <p class="week-snapshot-note">以上根据首页最近读取的安排显示；未排菜不代表一定需要安排。</p>
         <el-button type="primary" plain @click="router.push({ name: 'weeklyPlan', query: { week: summary.week.days[0].date } })">查看这一周的计划</el-button>
       </el-card>
 
@@ -317,6 +329,12 @@ h1 span { color: var(--dashboard-accent-ink); }
 .week-day:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .week-day[aria-current="date"] { box-shadow: inset 0 0 0 2px var(--text-primary); }
 .week-day span { color: var(--text-primary); }
+.next-open-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; }
+.next-open-day p { margin: 4px 0 0; color: var(--text-secondary); line-height: 1.5; }
+.next-open-day > p { margin: 0; }
+.next-open-day a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.next-open-day a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.week-snapshot-note { margin: 8px 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .photo-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .photo-tile { display: block; min-width: 0; height: 88px; border-radius: 12px; overflow: hidden; background: var(--bg-secondary); text-decoration: none; }
 .photo-tile:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 3px; }
