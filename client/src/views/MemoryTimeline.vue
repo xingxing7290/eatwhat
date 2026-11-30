@@ -68,6 +68,15 @@ const copyMemoryLink = async item => {
 const timelineElement = ref(null);
 const timelinePageStatus = ref(null);
 const timelineMonth = ref(initialTimeline.month);
+const shiftedTimelineMonth = offset => {
+  if (!validMonth(timelineMonth.value)) return '';
+  const [year, month] = timelineMonth.value.split('-').map(Number);
+  const index = year * 12 + month - 1 + offset;
+  if (index < 100 * 12 || index > 9998 * 12 + 11) return '';
+  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`;
+};
+const moveTimelineMonth = offset => { const next = shiftedTimelineMonth(offset); if (next && !deleteIssue.value && !deletingId.value && !checkingDelete.value) timelineMonth.value = next; };
+const selectCurrentTimelineMonth = () => { if (!deleteIssue.value && !deletingId.value && !checkingDelete.value) timelineMonth.value = localToday().slice(0, 7); };
 const timelineMealType = ref(initialTimeline.mealType);
 const timelinePhotos = ref(initialTimeline.photos);
 let timelineTimer = null;
@@ -640,6 +649,7 @@ onBeforeUnmount(() => { alive = false; memorySequence++; mealSequence++; if (mea
     <section class="memory-filters" aria-label="查找饭后回忆">
       <div class="filter-heading"><div><span class="filter-kicker">YOUR TABLE JOURNAL</span><h2>寻找一段回忆</h2><p aria-live="polite">{{ loading ? '正在查找回忆…' : loadError ? '暂时无法获取结果' : timelineCapable ? `共 ${timelineTotal} 条回忆 · 第 ${timelinePage} / ${timelinePages} 页` : `显示 ${visibleMemories.length} 条回忆` }}</p></div><label class="search-field"><span class="sr-only">搜索回忆</span><input ref="timelineSearchInput" v-model="timelineSearch" type="search" maxlength="100" placeholder="搜索标题、心情或笔记" :disabled="!!deleteIssue || !!deletingId || checkingDelete" /></label></div>
       <div class="filter-row"><label>月份<input v-model="timelineMonth" type="month" aria-label="按月份筛选回忆" :disabled="!!deleteIssue || !!deletingId || checkingDelete" /></label><label>餐次<select v-model="timelineMealType" aria-label="按餐次筛选回忆" :disabled="!!deleteIssue || !!deletingId || checkingDelete"><option value="all">全部餐次</option><option v-for="(label, key) in mealTypeText" :key="key" :value="key">{{ label }}</option></select></label><label>照片<select v-model="timelinePhotos" aria-label="按照片筛选回忆" :disabled="!!deleteIssue || !!deletingId || checkingDelete"><option value="all">全部回忆</option><option value="yes">有照片</option><option value="no">无照片</option></select></label><button v-if="filtersActive" type="button" class="reset-filter" :disabled="!!deleteIssue || !!deletingId || checkingDelete" @click="resetFilters">清除筛选</button></div>
+      <div class="month-navigation" role="group" aria-label="切换回忆月份"><button v-if="timelineMonth" type="button" :disabled="!!deleteIssue || !!deletingId || checkingDelete || !shiftedTimelineMonth(-1)" @click="moveTimelineMonth(-1)">上个月</button><button type="button" :disabled="!!deleteIssue || !!deletingId || checkingDelete" @click="selectCurrentTimelineMonth">查看本月</button><button v-if="timelineMonth" type="button" :disabled="!!deleteIssue || !!deletingId || checkingDelete || !shiftedTimelineMonth(1)" @click="moveTimelineMonth(1)">下个月</button><span>保留搜索、餐次和照片筛选。</span></div>
       <nav v-if="timelineMonth" class="related-period" aria-label="查看所选月份的其他内容"><div><router-link v-if="relatedAlbumMonth" :to="{ name: 'photoAlbum', query: { month: relatedAlbumMonth } }">查看 {{ relatedAlbumMonth }} 相册 →</router-link><router-link v-if="relatedReviewMonth" :to="{ name: 'review', query: { month: relatedReviewMonth } }">查看 {{ relatedReviewMonth }} 饭桌回顾 →</router-link></div><p v-if="relatedAlbumMonth || relatedReviewMonth">仅保留月份；搜索、餐次和照片筛选不会随跳转保留。</p><p v-if="!relatedReviewMonth">饭桌回顾支持 2000 至 2100 年。</p></nav>
     </section>
     <div v-if="memoryLinkNotice" class="memory-link-copy" role="status"><span>{{ memoryLinkNotice }}</span><el-input v-if="manualMemoryLink" ref="manualMemoryInput" :model-value="manualMemoryLink" readonly aria-label="手动复制回忆链接" @focus="$event.target.select()" /><button type="button" @click="clearMemoryLink">关闭提示</button></div>
@@ -766,6 +776,10 @@ h1 { margin-top:8px; font-family:Georgia,'Songti SC',serif; font-size:clamp(26px
 .search-field input { width: 100%; }
 .filter-row { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .filter-row label { display: grid; gap: 6px; color: var(--text-primary); font-size: 13px; }
+.month-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; color: var(--text-secondary); font-size: 12px; }
+.month-navigation button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; cursor: pointer; }
+.month-navigation button:disabled { opacity: .55; cursor: not-allowed; }
+.month-navigation button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .related-period { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-light); }
 .related-period > div { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .related-period a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
