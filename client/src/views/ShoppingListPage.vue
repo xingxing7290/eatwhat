@@ -6,6 +6,7 @@ import { Plus, Delete, ShoppingCart } from '@element-plus/icons-vue';
 import api from '@/services/api';
 import { useDraftGuard } from '@/composables/useDraftGuard';
 import { validWeekLink } from '@/utils/weekLink.mjs';
+import { currentSessionScope, sessionIsCurrent } from '@/services/sessionScope';
 
 const route = useRoute();
 const router = useRouter();
@@ -87,9 +88,14 @@ const copyDialogVisible = ref(false);
 const copySnapshotReady = ref(false);
 const copiedSnapshot = ref('');
 const snapshotInput = ref(null);
+let copyEpoch = 0;
+const clearCopySnapshot = () => { copyEpoch++; copyDialogVisible.value = false; copySnapshotReady.value = false; copiedSnapshot.value = ''; };
+watch(weekStart, clearCopySnapshot, { flush: 'sync' });
 const needsQuantityReview = item => !item.manual && item.quantityComplete === false;
 const copyPendingList = async () => {
   if (copyingList.value || copySnapshotReady.value || loading.value || working.value || changingWeek.value || loadError.value || mutationIssue.value || !pendingItems.value.length) return;
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
   const items = [...pendingItems.value];
   const sections = Object.keys(categoryText).map(key => {
@@ -99,10 +105,10 @@ const copyPendingList = async () => {
   }).filter(Boolean);
   const text = [`购物清单 · ${weekRange.value}`, `全部待买 ${items.length} 项（当前页面快照，不含未保存输入）`, ...sections].join('\n\n');
   const source = document.activeElement; const snapshotWeek = weekStart.value; const snapshotRange = weekRange.value;
-  copyingList.value = true; copySnapshotReady.value = false;
-  try { await navigator.clipboard.writeText(text); if (active) ElMessage.success(`已复制 ${snapshotRange} 的全部待买项；其他成员的最新修改请重新核对`); }
+  copyingList.value = true; clearCopySnapshot(); const epoch = copyEpoch;
+  try { await navigator.clipboard.writeText(text); if (active && epoch === copyEpoch && weekStart.value === snapshotWeek && sessionIsCurrent(scope)) ElMessage.success(`已复制 ${snapshotRange} 的全部待买项；其他成员的最新修改请重新核对`); }
   catch (_) {
-    if (active) {
+    if (active && epoch === copyEpoch && weekStart.value === snapshotWeek && sessionIsCurrent(scope)) {
       copiedSnapshot.value = text;
       const focused = document.activeElement;
       if (weekStart.value === snapshotWeek && (!focused || focused === document.body || focused === source || !focused.isConnected)) copyDialogVisible.value = true;
@@ -387,8 +393,8 @@ const remove = async item => {
   }
 };
 const clearPurchased = async () => { if (!purchased.value || disabled.value) return; working.value = true; try { try { await ElMessageBox.confirm(`将删除 ${purchased.value} 项已购食材。${filtersActive.value ? '此操作作用于所选周全部已购食材，包括筛选后未显示的项目。' : ''}`, '清空已购', { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' }); } catch (_) { return; } await mutate((version, week) => api.shoppingList.clearPurchased(week, version), () => ElMessage.success('已清空已购'), next => next.items.every(item => !item.checked)); } finally { working.value = false; } };
-onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '购物清单链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
-onBeforeUnmount(() => { active = false; loadSequence++; sourceSequence++; window.removeEventListener('focus', refreshCurrentWeek); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
+onMounted(() => { const linked = route.query.week; weekStart.value = supportedWeek(linked) ? monday(linked) : monday(); if (linked !== undefined && !supportedWeek(linked)) weekLinkNotice.value = '购物清单链接中的日期无效或超出完整周的支持范围，已打开本周。'; weekChoice.value = weekStart.value; load(); window.addEventListener('focus', refreshCurrentWeek); window.addEventListener('eatwhat-session-changed', clearCopySnapshot); window.addEventListener('eatwhat-session-expired', clearCopySnapshot); window.addEventListener('eatwhat-session-adopted', clearCopySnapshot); window.addEventListener('eatwhat-session-user-updated', clearCopySnapshot); document.addEventListener('visibilitychange', refreshCurrentWeek); weekClockTimer = setInterval(refreshCurrentWeek, 60000); });
+onBeforeUnmount(() => { active = false; loadSequence++; sourceSequence++; window.removeEventListener('focus', refreshCurrentWeek); window.removeEventListener('eatwhat-session-changed', clearCopySnapshot); window.removeEventListener('eatwhat-session-expired', clearCopySnapshot); window.removeEventListener('eatwhat-session-adopted', clearCopySnapshot); window.removeEventListener('eatwhat-session-user-updated', clearCopySnapshot); document.removeEventListener('visibilitychange', refreshCurrentWeek); if (weekClockTimer) clearInterval(weekClockTimer); });
 </script>
 
 <template>
@@ -421,7 +427,7 @@ onBeforeUnmount(() => { active = false; loadSequence++; sourceSequence++; window
     <section v-else ref="groupGrid" class="group-grid"><el-card v-for="group in groups" :key="group.key" class="shopping-group" :data-shopping-group="group.key" tabindex="-1"><template #header><div class="group-heading"><strong>{{ group.label }}</strong><span>{{ group.items.length }} 项</span></div></template><div v-for="item in group.items" :key="item._id" class="item-row" :data-item-id="item._id" :class="{ checked: item.checked }"><el-checkbox :model-value="item.checked" :disabled="disabled" @change="() => toggle(item)"><strong>{{ item.name }}</strong><span>{{ item.amount }}</span><span v-if="!item.manual && item.quantityComplete === false" class="quantity-notice">用量待核对</span></el-checkbox><div class="item-actions"><el-tag size="small" :type="item.manual ? 'warning' : 'info'">{{ item.manual ? '手动' : '排餐' }}</el-tag><el-button link :disabled="disabled" :aria-label="`编辑${item.name}`" @click="beginEdit(item)">编辑</el-button><el-button type="danger" link :disabled="disabled" :aria-label="`删除${item.name}`" @click="remove(item)"><el-icon><Delete /></el-icon></el-button></div></div></el-card></section>
 <el-card><template #header><strong>添加食材</strong></template><div class="add-row"><el-input ref="addNameInput" v-model="form.name" placeholder="食材名称" aria-label="食材名称" :aria-invalid="addNameError ? 'true' : undefined" :aria-describedby="[addNameError && 'add-name-error', matchingItems.length && 'add-duplicate-hint'].filter(Boolean).join(' ') || undefined" :disabled="disabled" @input="addNameError = false" @keydown.enter="addItemOnEnter" /><el-input v-model="form.amount" placeholder="数量/备注" aria-label="数量或备注" :disabled="disabled" @keydown.enter="addItemOnEnter" /><el-select v-model="form.category" aria-label="食材分类" :disabled="disabled"><el-option v-for="(label,key) in categoryText" :key="key" :label="label" :value="key" /></el-select><el-button type="primary" :disabled="disabled" @click="addItem"><el-icon><Plus /></el-icon>添加食材</el-button></div><p v-if="addNameError" id="add-name-error" class="field-error" role="alert">请输入食材名称，数量和分类会保留。</p><p v-if="matchingItems.length" id="add-duplicate-hint" class="duplicate-hint" role="status">当前已加载的清单中有 {{ matchingItems.length }} 项同名食材（{{ matchingItems.filter(item => !item.checked).length }} 项待买、{{ matchingItems.filter(item => item.checked).length }} 项已买）。仍可继续添加；如需家人最新修改，请先刷新。</p><el-button v-if="matchingItems.length" class="show-matching" :disabled="loading" @click="showMatchingItems">查看同名食材</el-button><p v-if="matchingItems.length" class="matching-note">将按名称搜索并重置购买状态及用量筛选，保留当前输入。</p></el-card>
     </template>
-    <el-dialog v-model="copyDialogVisible" title="手动复制待买清单" width="min(560px, 92vw)"><p class="copy-help">浏览器未允许自动复制。以下是点击时的快照；清单之后的变化不会自动更新。</p><el-input ref="snapshotInput" :model-value="copiedSnapshot" type="textarea" :rows="10" readonly aria-label="待买清单快照" /><template #footer><el-button @click="selectSnapshot">全选内容</el-button><el-button type="primary" @click="copyDialogVisible = false">完成</el-button></template></el-dialog>
+    <el-dialog v-model="copyDialogVisible" title="手动复制待买清单" width="min(560px, 92vw)" @close="clearCopySnapshot"><p class="copy-help">浏览器未允许自动复制。以下是点击时的快照；清单之后的变化不会自动更新。</p><el-input ref="snapshotInput" :model-value="copiedSnapshot" type="textarea" :rows="10" readonly aria-label="待买清单快照" /><template #footer><el-button @click="selectSnapshot">全选内容</el-button><el-button type="primary" @click="copyDialogVisible = false">完成</el-button></template></el-dialog>
     <el-dialog :model-value="!!editingItem" title="编辑购物食材" width="min(520px, 92vw)" :close-on-click-modal="false" :before-close="closeEdit">
       <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="`无法核对购物清单：${loadError}`"><el-button link type="primary" :disabled="loading || working" @click="load">重试</el-button></el-alert>
       <el-alert v-if="mutationIssue" type="warning" :closable="false" show-icon :title="mutationIssue"><el-button link type="primary" :disabled="loading || working" @click="load">重新加载并核对</el-button></el-alert>
