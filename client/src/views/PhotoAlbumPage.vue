@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import { resolveUploadedImage, handleUploadedImageError } from '@/utils/uploadedImage.mjs';
+import { currentSessionScope, sessionIsCurrent } from '@/services/sessionScope';
 import placeholder from '@/assets/meal-placeholder.svg';
 
 const loading = ref(false);
@@ -38,6 +39,8 @@ const photoLinkInput = ref(null);
 const copyingPhotoLink = ref(false);
 const photoLinkNotice = ref('');
 const manualPhotoLink = ref('');
+let photoLinkEpoch = 0;
+const clearPhotoLink = () => { photoLinkEpoch++; photoLinkNotice.value = ''; manualPhotoLink.value = ''; };
 const retryButton = ref(null);
 const refreshButton = ref(null);
 const previousMonthButton = ref(null);
@@ -209,13 +212,15 @@ const onKey = event => {
   });
 };
 const photoKey = item => JSON.stringify([item.memoryId, item.photoIndex ?? null, item.photo]);
-watch(() => selected.value ? photoKey(selected.value) : '', () => { photoLinkNotice.value = ''; manualPhotoLink.value = ''; });
+watch(() => selected.value ? photoKey(selected.value) : '', clearPhotoLink, { flush: 'sync' });
 const copyPhotoLocation = async () => {
   const item = selected.value;
   if (!item || copyingPhotoLink.value || loading.value) return;
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) { photoLinkNotice.value = '请先确认当前登录和小家，再复制照片位置。'; return; }
   const epoch = viewerEpoch; const key = photoKey(item); const selectedMonth = month.value;
   const source = document.activeElement;
-  copyingPhotoLink.value = true; photoLinkNotice.value = ''; manualPhotoLink.value = '';
+  copyingPhotoLink.value = true; clearPhotoLink(); const copyEpoch = photoLinkEpoch;
   try {
     const query = { month: selectedMonth };
     let precise = false;
@@ -227,14 +232,14 @@ const copyPhotoLocation = async () => {
         precise = true;
       } catch (_) { /* Fall back to the month when hashing is unavailable. */ }
     }
-    if (epoch !== viewerEpoch || !selected.value || photoKey(selected.value) !== key || month.value !== selectedMonth) return;
+    if (epoch !== viewerEpoch || copyEpoch !== photoLinkEpoch || !selected.value || photoKey(selected.value) !== key || month.value !== selectedMonth || !sessionIsCurrent(scope)) return;
     const link = new URL(router.resolve({ name: 'photoAlbum', query }).href, window.location.origin).href;
     const description = precise ? '链接用于定位这张照片；如服务器不支持定位，将显示月份相册。' : '当前环境无法生成精确位置，链接将打开该月份相册。';
     try {
       await navigator.clipboard.writeText(link);
-      if (epoch === viewerEpoch && selected.value && photoKey(selected.value) === key) photoLinkNotice.value = `已复制。${description} 对方需登录并切换到相同小家。`;
+      if (epoch === viewerEpoch && copyEpoch === photoLinkEpoch && selected.value && photoKey(selected.value) === key && sessionIsCurrent(scope)) photoLinkNotice.value = `已复制。${description} 对方需登录并切换到相同小家。`;
     } catch (_) {
-      if (epoch !== viewerEpoch || !selected.value || photoKey(selected.value) !== key) return;
+      if (epoch !== viewerEpoch || copyEpoch !== photoLinkEpoch || !selected.value || photoKey(selected.value) !== key || !sessionIsCurrent(scope)) return;
       manualPhotoLink.value = link;
       photoLinkNotice.value = `无法自动复制，请手动复制。${description} 对方需登录并切换到相同小家。`;
       await nextTick();
@@ -335,8 +340,8 @@ watch(() => route.fullPath, () => {
   const matchesCurrent = route.query.month === month.value && (route.query.page === undefined ? page.value === 1 : route.query.page === String(page.value)) && Object.keys(route.query).every(key => key === 'month' || key === 'page');
   if (!initialized || hasLocation || !matchesCurrent) { initialized = true; loadLocation(); }
 }, { immediate: true });
-onMounted(() => { window.addEventListener('keydown', onKey); window.addEventListener('focus', refreshCurrentMonth); document.addEventListener('visibilitychange', refreshCurrentMonth); clockTimer = setInterval(refreshCurrentMonth, 60000); });
-onBeforeUnmount(() => { loadSequence++; window.removeEventListener('keydown', onKey); window.removeEventListener('focus', refreshCurrentMonth); document.removeEventListener('visibilitychange', refreshCurrentMonth); if (clockTimer) clearInterval(clockTimer); });
+onMounted(() => { window.addEventListener('keydown', onKey); window.addEventListener('focus', refreshCurrentMonth); for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.addEventListener(name, clearPhotoLink); document.addEventListener('visibilitychange', refreshCurrentMonth); clockTimer = setInterval(refreshCurrentMonth, 60000); });
+onBeforeUnmount(() => { loadSequence++; clearPhotoLink(); window.removeEventListener('keydown', onKey); window.removeEventListener('focus', refreshCurrentMonth); for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.removeEventListener(name, clearPhotoLink); document.removeEventListener('visibilitychange', refreshCurrentMonth); if (clockTimer) clearInterval(clockTimer); });
 </script>
 
 <template>
