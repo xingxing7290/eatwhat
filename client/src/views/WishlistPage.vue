@@ -141,6 +141,21 @@ const grouped = computed(() => ['open', 'planned', 'done', 'unknown'].filter(sta
   items: filteredItems.value.filter(item => statusBucket(item) === status).sort((a, b) => rankOf(b) - rankOf(a) || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
 })));
 const totalPages = computed(() => Math.max(1, Math.ceil(boardTotal.value / boardLimit)));
+const pageInput = ref('1');
+const pageInputError = ref('');
+watch([boardPage, totalPages], () => { pageInput.value = String(boardPage.value); pageInputError.value = ''; });
+const jumpToPage = () => {
+  if (loading.value || pendingView.value) return;
+  const value = pageInput.value.trim();
+  const page = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(page) || page < 1 || page > totalPages.value) {
+    pageInputError.value = `请输入 1 到 ${totalPages.value} 之间的页码。`;
+    return;
+  }
+  pageInputError.value = '';
+  pageInput.value = String(page);
+  void changePage(page);
+};
 const pendingIds = () => [...new Set([...Object.keys(pendingLinks), ...Object.keys(uncertainCreates)])];
 const validItems = rows => Array.isArray(rows) && rows.every(item => item && typeof item._id === 'string' && !!item._id && typeof item.title === 'string' && !!item.title.trim()) && new Set(rows.map(item => item._id)).size === rows.length;
 const validCounts = counts => counts && ['open', 'planned', 'done', 'unknown'].every(key => Number.isSafeInteger(counts[key]) && counts[key] >= 0);
@@ -552,7 +567,7 @@ onBeforeUnmount(() => { alive = false; linkSequence++; listSequence++; if (linkT
         </el-card>
       </section>
     </div>
-    <nav v-if="boardMode && !pendingView && !loadError && boardTotal > boardLimit" class="board-pagination" aria-label="想吃清单分页"><el-button :disabled="loading || boardPage <= 1" @click="changePage(boardPage - 1)">上一页</el-button><span ref="pageStatus" tabindex="-1" aria-live="polite" aria-atomic="true">第 {{ boardPage }} / {{ totalPages }} 页</span><el-button :disabled="loading || boardPage >= totalPages" @click="changePage(boardPage + 1)">下一页</el-button></nav>
+    <nav v-if="boardMode && !pendingView && !loadError && boardTotal > boardLimit" class="board-pagination" aria-label="想吃清单分页"><el-button :disabled="loading || boardPage <= 1" @click="changePage(boardPage - 1)">上一页</el-button><span ref="pageStatus" tabindex="-1" aria-live="polite" aria-atomic="true">第 {{ boardPage }} / {{ totalPages }} 页</span><el-button :disabled="loading || boardPage >= totalPages" @click="changePage(boardPage + 1)">下一页</el-button><form class="page-jump" novalidate @submit.prevent="jumpToPage"><label for="wish-page-input">跳至</label><input id="wish-page-input" v-model="pageInput" type="text" inputmode="numeric" maxlength="15" :disabled="loading" :aria-invalid="!!pageInputError" :aria-describedby="pageInputError ? 'wish-page-error' : undefined" @input="pageInputError = ''" /><span>页</span><el-button native-type="submit" :disabled="loading">前往</el-button><span v-if="pageInputError" id="wish-page-error" class="page-error" role="alert">{{ pageInputError }}</span></form></nav>
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑想吃记录' : '添加想吃'" width="min(520px, 92vw)" :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving">
       <CreateRecoveryNotice v-if="saveUncertain" label="想吃记录" :reviewed="reviewed" :reviewing="reviewing" :deciding="deciding" @review="review" @retry="allowRetry" @discard="discardDraft" />
@@ -627,6 +642,10 @@ h1 { margin-top:8px; font-family:Georgia,'Songti SC',serif; font-size:clamp(26px
 .hidden-pending :deep(.el-button) { min-height: 44px; color: var(--text-primary); font-weight: 700; text-decoration: underline; }
 .board-pagination { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 16px; color: var(--text-secondary); }
 .board-pagination :deep(.el-button) { min-height: 44px; }
+.page-jump { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.page-jump input { box-sizing: border-box; width: 76px; min-height: 44px; padding: 0 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font: inherit; text-align: center; }
+.page-jump input:focus-visible { outline: 2px solid var(--wish-accent); outline-offset: 2px; }
+.page-error { flex-basis: 100%; color: var(--el-color-danger); font-size: 13px; text-align: center; }
 .board-pagination span:focus-visible, .filter-heading h2:focus-visible, .list-error-focus:focus-visible { outline: 2px solid var(--wish-accent); outline-offset: 3px; }
 .status-column { background: var(--bg-primary); border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px var(--shadow-color); display: flex; flex-direction: column; gap: 12px; }
 .status-column h2 { display: flex; justify-content: space-between; font-size: 18px; }
