@@ -548,13 +548,14 @@ onBeforeUnmount(() => { alive = false; linkSequence++; listSequence++; if (linkT
           <div class="vote-row"><el-button link type="warning" :disabled="busy || loading || !!actionIssue || actionLocked || !item.supportsSetVote || typeof item.votedByMe !== 'boolean'" :aria-pressed="item.votedByMe === true" :aria-label="`${item.votedByMe ? '取消想吃' : '我想吃'}${item.title}`" @click="vote(item)"><el-icon><Star /></el-icon>{{ item.votedByMe ? '已想吃' : '我想吃' }} · {{ item.votes?.length || 0 }} 票</el-button><span>{{ item.category }}</span></div>
           <p v-if="!item.supportsSetVote || typeof item.votedByMe !== 'boolean'" class="pending-note">服务器暂不支持安全投票。</p>
           <p v-if="!validWishVersion(item)" class="pending-note">服务器未提供记录版本，暂不能安全修改状态或删除。</p><p v-else-if="!item.supportsWishEdit" class="pending-note">服务器暂不支持安全编辑想吃内容。</p>
-          <div class="actions" role="group" :aria-label="`${item.title}的操作`">
+          <p class="action-group-label">编辑与关联</p><div class="actions" role="group" :aria-label="`${item.title}的编辑与关联操作`">
             <el-button size="small" :disabled="busy || loading || !!actionIssue || !!saveUncertain || !canEdit(item) || (!!editIssue && editing?.id !== String(item._id || item.id))" :aria-label="`编辑${item.title}`" @click="startEdit(item)"><el-icon><Edit /></el-icon>编辑</el-button>
             <el-button v-if="!item.mealId && !pendingLinks[item._id]" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked || !canLinkMeal(item) || !!uncertainCreates[item._id]" @click="convertToMeal(item)">转菜品</el-button>
             <el-button v-if="!item.mealId && !pendingLinks[item._id]" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked || !canLinkMeal(item)" @click="openLinkDialog(item)">关联已有菜谱</el-button>
             <el-button v-if="!item.mealId && pendingLinks[item._id]" size="small" :aria-description="`针对${item.title}`" :loading="convertingId === item._id" :disabled="busy || loading || !!actionIssue || actionLocked || !canLinkMeal(item)" @click="attachExisting(item, pendingLinks[item._id])">重试关联</el-button>
             <el-button v-if="!item.mealId && pendingLinks[item._id]" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked" @click="reviewPendingLink(item)">核对关联</el-button>
             <el-button v-if="!item.mealId && pendingLinks[item._id] && reviewedLinks[item._id]" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked" @click="finishLinkReview(item)">结束核对</el-button>
+          </div><p class="action-group-label">安排、状态与删除</p><div class="actions" role="group" :aria-label="`${item.title}的安排、状态与删除操作`">
             <p v-if="item.mealId?.archived === true" class="pending-note">关联菜谱已移入回收站，请恢复后再安排。</p>
             <el-button v-if="item.mealId" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked || !canSchedule(item)" @click="arrangeToday(item)"><el-icon><Calendar /></el-icon>安排今天晚餐</el-button>
             <el-button v-if="item.mealId" size="small" :aria-description="`针对${item.title}`" :disabled="busy || loading || !!actionIssue || actionLocked || !canSchedule(item)" @click="openSchedule(item)">选择日期安排</el-button>
@@ -650,6 +651,7 @@ h1 { margin-top:8px; font-family:Georgia,'Songti SC',serif; font-size:clamp(26px
 .status-column { background: var(--bg-primary); border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px var(--shadow-color); display: flex; flex-direction: column; gap: 12px; }
 .status-column h2 { display: flex; justify-content: space-between; font-size: 18px; }
 .wish-card p { color: var(--text-secondary); overflow-wrap: anywhere; }
+.wish-card .action-group-label { margin: 14px 0 6px; color: var(--text-primary); font-size: 12px; font-weight: 700; }
 .linked-meal { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: var(--text-primary); font-size: 13px; overflow-wrap: anywhere; }
 .linked-meal a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; color: var(--text-primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .linked-meal a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
