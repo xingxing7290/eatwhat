@@ -277,6 +277,24 @@ const changeMonth = (delta) => {
   syncCalendarMonth();
 };
 const syncCalendarMonth = () => { const month = format(currentDate.value, 'yyyy-MM'); if (route.name === 'calendar' && (route.query.month !== month || route.query.date !== undefined)) void router.replace({ name: 'calendar', query: { month } }); };
+const chooseMonth = event => {
+  const input = event.target;
+  const value = input.value;
+  const reset = () => { input.value = format(currentDate.value, 'yyyy-MM'); };
+  if (isLoading.value || blocked.value || arrangingWish.value) return reset();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '2000-01' || value > '2100-12') {
+    reset();
+    ElMessage.warning('请选择 2000 年 1 月至 2100 年 12 月之间的月份');
+    return;
+  }
+  if (value === format(currentDate.value, 'yyyy-MM')) return;
+  const [year, month] = value.split('-').map(Number);
+  shouldScrollToToday.value = false;
+  targetedDate.value = '';
+  invalidDateLink.value = false;
+  currentDate.value = new Date(year, month - 1, 1);
+  syncCalendarMonth();
+};
 
 // 工具：滚动到元素（窗口或容器）
 const scrollElementIntoView = (el, options = {}) => {
@@ -544,6 +562,7 @@ onBeforeUnmount(() => {
     <div v-if="targetedDate" class="calendar-notice" role="status"><span>已定位到 {{ targetedDate }}，请核对相应餐次。</span><router-link :to="{ name: 'weeklyPlan', query: { week: targetedDate } }">查看该日期所在周计划 →</router-link></div>
     <div v-else-if="invalidDateLink" class="calendar-notice" role="status">日历链接中的日期无效或超出 2000–2100 年，已打开当前月份。</div>
     <div v-if="!canChangeMonth(-1) || !canChangeMonth(1)" class="calendar-notice" role="status">当前服务器支持 2000 年 1 月至 2100 年 12 月，可通过“今天”返回当前月份。</div>
+    <div class="month-picker"><label for="calendar-month-picker">选择月份</label><input id="calendar-month-picker" type="month" min="2000-01" max="2100-12" :value="format(currentDate, 'yyyy-MM')" :disabled="isLoading || blocked || !!arrangingWish" @change="chooseMonth" /><span>可选择 2000–2100 年</span></div>
 
     <el-alert v-if="deleteIssue" class="delete-review" type="warning" :closable="false" show-icon :title="deleteIssue.conflict ? '安排已被其他成员修改，本次没有删除。' : '删除结果未确认，请先核对最新安排。'">
       <p>{{ deleteIssue.date }} {{ mealTypes.find(type => type.key === deleteIssue.type)?.label }}：{{ deleteIssue.checked ? (deleteIssue.count ? `当前有 ${deleteIssue.count} 道菜` : '当前没有安排') : '尚未核对' }}</p>
@@ -857,6 +876,11 @@ onBeforeUnmount(() => {
 .calendar-notice :deep(.el-button:focus-visible) { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .calendar-notice a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .calendar-notice a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.month-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-primary); color: var(--text-primary); font-size: 13px; }
+.month-picker label { font-weight: 700; }
+.month-picker input { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; }
+.month-picker input:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.month-picker span { color: var(--text-secondary); font-size: 12px; }
 .partner-wishlist-banner { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: var(--bg-primary); border: 1px solid var(--border-light); border-radius: 16px; padding: 12px 16px; box-shadow: 0 8px 22px var(--shadow-color); }
 .add-meal, .mobile-add-meal { width: 100%; font: inherit; }
 .partner-wishlist-banner div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--text-secondary); }
