@@ -184,14 +184,21 @@ const onSubmit = async () => {
     try { valid = await formRef.value.validate() } catch (_) { focusField = 'invalid'; return }
     if (!valid) { focusField = 'invalid'; return }
     try {
-      const result = await api.auth.register({
+      const request = {
         displayName: form.value.displayName.trim(),
         householdName: mode.value === 'create' ? form.value.householdName.trim() : '',
         inviteCode: mode.value === 'join' ? form.value.inviteCode.trim().toUpperCase() : '',
         username: form.value.username.trim(),
         password: form.value.password
-      })
-      if (!result?.user?.id) throw new Error('注册响应不完整')
+      }
+      const result = await api.auth.register(request)
+      const user = result?.user
+      const home = result?.household
+      const validId = value => typeof value === 'string' && /^[a-z\d_-]{1,128}$/i.test(value)
+      if (!validId(user?.id) || user.username !== request.username || !validId(home?.id) || String(user.householdId || '') !== home.id ||
+          (user.household?.id && String(user.household.id) !== home.id) || !Array.isArray(home.members) ||
+          !home.members.some(member => String(member?._id || member?.id || member) === user.id) ||
+          (request.inviteCode && (typeof home.inviteCode !== 'string' || home.inviteCode.toUpperCase() !== request.inviteCode))) throw new Error('注册响应不完整或家庭信息不一致')
       registrationComplete.value = true
       form.value.password = ''
       form.value.confirmPassword = ''
