@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Calendar, Picture, Food, ChatDotRound, Refresh } from '@element-plus/icons-vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
@@ -20,6 +20,7 @@ const month = ref(`${today.getFullYear()}-${String(today.getMonth() + 1).padStar
 const year = ref(String(today.getFullYear()));
 const result = ref(null); const loading = ref(false); const error = ref('');
 const topMealsHeading = ref(null);
+const reviewHeading = ref(null);
 const categoriesHeading = ref(null);
 const featuredHeading = ref(null);
 const photosHeading = ref(null);
@@ -49,6 +50,16 @@ const stepPeriod = direction => {
 };
 const currentInRange = computed(() => clock.value.getFullYear() >= 2000 && clock.value.getFullYear() <= 2100);
 const goCurrent = () => { if (!currentInRange.value) return; if (mode.value === 'year') year.value = currentPeriod(); else month.value = currentPeriod(); };
+const openYearMonth = async (number, event) => {
+  if (mode.value !== 'year' || !validYear(year.value) || number < 1 || number > 12) return;
+  const source = event.currentTarget;
+  const hadFocus = document.activeElement === source;
+  month.value = `${year.value}-${String(number).padStart(2, '0')}`;
+  mode.value = 'month';
+  await nextTick();
+  const focused = document.activeElement;
+  if (alive && hadFocus && (!focused || focused === document.body || focused === source || !focused.isConnected)) reviewHeading.value?.focus({ preventScroll: true });
+};
 const copyPeriodLink = async () => {
   if (copyingLink.value) return;
   const key = periodKey.value; const request = ++copySequence;
@@ -177,7 +188,8 @@ onBeforeUnmount(() => { alive = false; sequence++; window.removeEventListener('f
 
 <template>
   <div class="review-page">
-    <section class="review-hero"><div><span class="eyebrow">OUR TABLE JOURNAL · 饭桌回顾</span><h1>把日子，慢慢记下来</h1><p>从排餐、回忆和照片里，看看这段时间属于小家的味道。</p></div><div class="period-controls"><el-radio-group v-model="mode" aria-label="回顾周期"><el-radio-button label="month">月度</el-radio-button><el-radio-button label="year">年度</el-radio-button></el-radio-group><el-date-picker v-if="mode === 'month'" v-model="month" type="month" value-format="YYYY-MM" :clearable="false" :disabled-date="disabledDate" aria-label="选择回顾月份" /><el-date-picker v-else v-model="year" type="year" value-format="YYYY" :clearable="false" :disabled-date="disabledDate" aria-label="选择回顾年份" /><div class="period-navigation" role="group" aria-label="切换回顾时间"><button type="button" :disabled="!canStep(-1)" :aria-label="mode === 'month' ? '上个月' : '上一年'" @click="stepPeriod(-1)">← <span>{{ mode === 'month' ? '上个月' : '上一年' }}</span></button><button type="button" :disabled="!currentInRange || period === currentPeriod()" :title="!currentInRange ? '当前日期超出可查看范围（2000–2100）' : ''" @click="goCurrent">{{ mode === 'month' ? '回到本月' : '回到今年' }}</button><button type="button" :disabled="!canStep(1)" :aria-label="mode === 'month' ? '下个月' : '下一年'" @click="stepPeriod(1)"><span>{{ mode === 'month' ? '下个月' : '下一年' }}</span> →</button></div><el-button :loading="loading" :disabled="loading" @click="load"><el-icon><Refresh /></el-icon>刷新本期</el-button><el-button :loading="copyingLink" :disabled="copyingLink" @click="copyPeriodLink">复制本期链接</el-button><p class="copy-notice" role="status" aria-live="polite">{{ copyNotice }}</p></div></section>
+    <section class="review-hero"><div><span class="eyebrow">OUR TABLE JOURNAL · 饭桌回顾</span><h1 ref="reviewHeading" tabindex="-1">把日子，慢慢记下来</h1><p>从排餐、回忆和照片里，看看这段时间属于小家的味道。</p></div><div class="period-controls"><el-radio-group v-model="mode" aria-label="回顾周期"><el-radio-button label="month">月度</el-radio-button><el-radio-button label="year">年度</el-radio-button></el-radio-group><el-date-picker v-if="mode === 'month'" v-model="month" type="month" value-format="YYYY-MM" :clearable="false" :disabled-date="disabledDate" aria-label="选择回顾月份" /><el-date-picker v-else v-model="year" type="year" value-format="YYYY" :clearable="false" :disabled-date="disabledDate" aria-label="选择回顾年份" /><div class="period-navigation" role="group" aria-label="切换回顾时间"><button type="button" :disabled="!canStep(-1)" :aria-label="mode === 'month' ? '上个月' : '上一年'" @click="stepPeriod(-1)">← <span>{{ mode === 'month' ? '上个月' : '上一年' }}</span></button><button type="button" :disabled="!currentInRange || period === currentPeriod()" :title="!currentInRange ? '当前日期超出可查看范围（2000–2100）' : ''" @click="goCurrent">{{ mode === 'month' ? '回到本月' : '回到今年' }}</button><button type="button" :disabled="!canStep(1)" :aria-label="mode === 'month' ? '下个月' : '下一年'" @click="stepPeriod(1)"><span>{{ mode === 'month' ? '下个月' : '下一年' }}</span> →</button></div><el-button :loading="loading" :disabled="loading" @click="load"><el-icon><Refresh /></el-icon>刷新本期</el-button><el-button :loading="copyingLink" :disabled="copyingLink" @click="copyPeriodLink">复制本期链接</el-button><p class="copy-notice" role="status" aria-live="polite">{{ copyNotice }}</p></div></section>
+    <nav v-if="mode === 'year'" class="year-months" :aria-label="`查看 ${year} 年的月度回顾`"><span>{{ year }} 年 · 按月查看</span><button v-for="number in 12" :key="number" type="button" :aria-label="`查看 ${year} 年 ${number} 月回顾`" @click="openYearMonth(number, $event)">{{ number }} 月</button></nav>
     <div v-if="manualCopyLink" class="manual-copy"><label for="review-manual-link">手动复制本期链接</label><input id="review-manual-link" :value="manualCopyLink" type="text" readonly spellcheck="false" @focus="$event.target.select()" @click="$event.target.select()" /></div>
     <el-alert v-if="routeNotice" type="warning" :closable="false" show-icon :title="routeNotice" />
     <div v-if="loading" class="state-card" role="status">正在整理 {{ displayPeriod }} 的饭桌记录…</div>
@@ -200,6 +212,11 @@ onBeforeUnmount(() => { alive = false; sequence++; window.removeEventListener('f
 
 <style scoped>
 .review-sections { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--bg-primary); color: var(--text-primary); }
+.year-months { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--bg-primary); color: var(--text-primary); }
+.year-months > span { flex-basis: 100%; font-size: 13px; font-weight: 700; }
+.year-months button { min-width: 54px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; cursor: pointer; }
+.year-months button:hover { background: var(--bg-tertiary); }
+.year-months button:focus-visible, .review-hero h1:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; }
 .review-sections > span { font-size: 13px; font-weight: 700; margin-right: 4px; }
 .review-sections button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
 .review-sections button:focus-visible, .review-section-heading:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; }
