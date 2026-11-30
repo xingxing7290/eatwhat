@@ -44,7 +44,8 @@ const copyingMemoryId = ref('');
 const manualMemoryLink = ref('');
 const manualMemoryInput = ref(null);
 const memoryLinkNotice = ref('');
-const clearMemoryLink = () => { manualMemoryLink.value = ''; memoryLinkNotice.value = ''; };
+let memoryLinkEpoch = 0;
+const clearMemoryLink = () => { memoryLinkEpoch++; manualMemoryLink.value = ''; memoryLinkNotice.value = ''; };
 const copyMemoryLink = async item => {
   const id = String(item?._id || item?.id || '');
   if (copyingMemoryId.value || !/^[a-z\d_-]{1,128}$/i.test(id) || !validMemoryDate(item?.date)) return;
@@ -52,12 +53,12 @@ const copyMemoryLink = async item => {
   if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
   const source = document.activeElement;
   const link = new URL(router.resolve({ name: 'memories', query: { month: item.date.slice(0, 7), edit: id } }).href, window.location.origin).href;
-  copyingMemoryId.value = id; clearMemoryLink();
+  copyingMemoryId.value = id; clearMemoryLink(); const epoch = memoryLinkEpoch;
   try {
     await navigator.clipboard.writeText(link);
-    if (alive && sessionIsCurrent(scope)) { memoryLinkNotice.value = '链接已复制。接收者需登录同一小家，打开后将进入该回忆的编辑界面。'; ElMessage.success('回忆链接已复制'); }
+    if (alive && epoch === memoryLinkEpoch && sessionIsCurrent(scope)) { memoryLinkNotice.value = '链接已复制。接收者需登录同一小家，打开后将进入该回忆的编辑界面。'; ElMessage.success('回忆链接已复制'); }
   } catch (_) {
-    if (!alive || !sessionIsCurrent(scope)) return;
+    if (!alive || epoch !== memoryLinkEpoch || !sessionIsCurrent(scope)) return;
     manualMemoryLink.value = link;
     memoryLinkNotice.value = '无法自动复制，请手动复制。接收者需登录同一小家，打开后将进入该回忆的编辑界面。';
     await nextTick();
@@ -464,6 +465,7 @@ const openLinkedMemory = async id => {
 };
 const load = async () => {
   if (timelineTimer) { clearTimeout(timelineTimer); timelineTimer = null; }
+  clearMemoryLink();
   const sequence = ++memorySequence;
   loading.value = true;
   loadError.value = '';
@@ -626,8 +628,8 @@ const reviewDelete = async () => {
   else { deleteReviewMessage.value = message; deleteIssue.value = ''; deleteTargetId.value = ''; }
   checkingDelete.value = false;
 };
-onMounted(() => { window.addEventListener('keydown', onPhotoKey); window.addEventListener('eatwhat-session-changed', clearMemoryLink); window.addEventListener('eatwhat-session-expired', clearMemoryLink); window.addEventListener('eatwhat-session-adopted', clearMemoryLink); load(); });
-onBeforeUnmount(() => { alive = false; memorySequence++; mealSequence++; if (mealTimer) clearTimeout(mealTimer); if (timelineTimer) clearTimeout(timelineTimer); if (timelineUrlTimer) clearTimeout(timelineUrlTimer); window.removeEventListener('keydown', onPhotoKey); window.removeEventListener('eatwhat-session-changed', clearMemoryLink); window.removeEventListener('eatwhat-session-expired', clearMemoryLink); window.removeEventListener('eatwhat-session-adopted', clearMemoryLink); });
+onMounted(() => { window.addEventListener('keydown', onPhotoKey); window.addEventListener('eatwhat-session-changed', clearMemoryLink); window.addEventListener('eatwhat-session-expired', clearMemoryLink); window.addEventListener('eatwhat-session-adopted', clearMemoryLink); window.addEventListener('eatwhat-session-user-updated', clearMemoryLink); load(); });
+onBeforeUnmount(() => { alive = false; memorySequence++; mealSequence++; if (mealTimer) clearTimeout(mealTimer); if (timelineTimer) clearTimeout(timelineTimer); if (timelineUrlTimer) clearTimeout(timelineUrlTimer); window.removeEventListener('keydown', onPhotoKey); window.removeEventListener('eatwhat-session-changed', clearMemoryLink); window.removeEventListener('eatwhat-session-expired', clearMemoryLink); window.removeEventListener('eatwhat-session-adopted', clearMemoryLink); window.removeEventListener('eatwhat-session-user-updated', clearMemoryLink); });
 </script>
 
 <template>
