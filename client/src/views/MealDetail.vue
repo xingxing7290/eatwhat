@@ -10,6 +10,7 @@ import { useDraftGuard } from '@/composables/useDraftGuard';
 import { filterCatalogQuery } from '@/utils/catalogQuery.mjs';
 import { validWeekLink } from '@/utils/weekLink.mjs';
 import { readReviewOrigin, reviewDestination } from '@/utils/reviewOrigin.mjs';
+import { currentSessionScope, sessionIsCurrent } from '@/services/sessionScope';
 
 const route = useRoute();
 const router = useRouter();
@@ -151,6 +152,8 @@ const ingredientCopyReady = ref(false);
 const ingredientSnapshot = ref('');
 const ingredientSnapshotInput = ref(null);
 const ingredientCopyScope = ref('all');
+let ingredientCopyEpoch = 0;
+const clearIngredientSnapshot = () => { ingredientCopyEpoch++; ingredientCopyOpen.value = false; ingredientCopyReady.value = false; ingredientSnapshot.value = ''; };
 watch(() => JSON.stringify([route.params.id, meal.value?.steps]), () => { completedSteps.value = new Set(); showIncompleteOnly.value = false; });
 watch(() => JSON.stringify([route.params.id, meal.value?.ingredients]), () => { preparedIngredients.value = new Set(); showUnpreparedOnly.value = false; });
 const ingredientName = (item, index) => (typeof item === 'string' ? item : typeof item?.name === 'string' ? item.name : '').trim() || `食材 ${index + 1}`;
@@ -178,6 +181,8 @@ const resetIngredients = async event => {
 };
 const copyIngredients = async (onlyUnprepared = false) => {
   if (copyingIngredients.value || !meal.value?.ingredients?.length || loading.value) return;
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
   const sequence = loadSequence;
   const source = document.activeElement;
   const clean = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -189,10 +194,10 @@ const copyIngredients = async (onlyUnprepared = false) => {
   }).filter(Boolean);
   if (!lines.length) return;
   const text = [`${clean(meal.value.name)} · ${onlyUnprepared ? '未备食材' : '食材清单'}`, onlyUnprepared ? '点击时未标记备好的食材，不会更新购物清单。' : '当前菜谱快照，不会更新购物清单。', ...lines].join('\n');
-  copyingIngredients.value = true; ingredientCopyReady.value = false;
-  try { await navigator.clipboard.writeText(text); if (sequence === loadSequence) ElMessage.success(`${onlyUnprepared ? '已复制未备食材' : '已复制菜谱食材'}；购物清单未改变`); }
+  copyingIngredients.value = true; clearIngredientSnapshot(); const epoch = ingredientCopyEpoch;
+  try { await navigator.clipboard.writeText(text); if (sequence === loadSequence && epoch === ingredientCopyEpoch && sessionIsCurrent(scope)) ElMessage.success(`${onlyUnprepared ? '已复制未备食材' : '已复制菜谱食材'}；购物清单未改变`); }
   catch (_) {
-    if (sequence === loadSequence) {
+    if (sequence === loadSequence && epoch === ingredientCopyEpoch && sessionIsCurrent(scope)) {
       ingredientCopyScope.value = onlyUnprepared ? 'pending' : 'all'; ingredientSnapshot.value = text;
       const focused = document.activeElement;
       if (!focused || focused === document.body || focused === source || !focused.isConnected) ingredientCopyOpen.value = true;
@@ -326,7 +331,7 @@ const changeMemoryPage = page => { if (!memoryLoading.value && page >= 1 && page
 const load = async () => {
   const id = route.params.id;
   const sequence = ++loadSequence;
-  copyingIngredients.value = false; ingredientCopyOpen.value = false; ingredientCopyReady.value = false; ingredientSnapshot.value = '';
+  copyingIngredients.value = false; clearIngredientSnapshot();
   if (typeof id !== 'string' || !id) return;
   loading.value = true;
   mealError.value = '';
@@ -390,7 +395,8 @@ onBeforeRouteUpdate(async (to, from) => {
 watch(() => route.params.id, load, { immediate: true });
 window.addEventListener('keydown', onPhotoKey);
 window.addEventListener('beforeunload', warnTimerBeforeUnload);
-onBeforeUnmount(() => { timerObserver?.disconnect(); stopTimerInterval(); loadSequence++; memorySequence++; reportSequence++; window.removeEventListener('keydown', onPhotoKey); window.removeEventListener('beforeunload', warnTimerBeforeUnload); });
+for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.addEventListener(name, clearIngredientSnapshot);
+onBeforeUnmount(() => { timerObserver?.disconnect(); stopTimerInterval(); loadSequence++; memorySequence++; reportSequence++; window.removeEventListener('keydown', onPhotoKey); window.removeEventListener('beforeunload', warnTimerBeforeUnload); for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.removeEventListener(name, clearIngredientSnapshot); });
 </script>
 
 <template>
@@ -519,7 +525,7 @@ onBeforeUnmount(() => { timerObserver?.disconnect(); stopTimerInterval(); loadSe
       </el-card>
     </template>
     <button v-if="timerOutsideView && timerState !== 'idle'" ref="floatingTimer" type="button" class="floating-timer" :aria-label="timerState === 'finished' ? '计时结束，返回计时器' : `${timerState === 'paused' ? '计时已暂停' : '计时中'}，剩余 ${timerDisplay}，返回计时器`" @click="revealTimer"><span>{{ timerState === 'finished' ? '计时结束' : timerState === 'paused' ? '已暂停' : '计时中' }}</span><strong>{{ timerDisplay }}</strong><span aria-hidden="true">↑</span></button>
-    <el-dialog v-model="ingredientCopyOpen" :title="ingredientCopyScope === 'pending' ? '手动复制未备食材' : '手动复制食材清单'" width="min(560px, 92vw)" @opened="selectIngredientSnapshot"><p class="copy-hint">浏览器未允许自动复制。以下是点击时的菜谱快照，之后的修改不会自动更新。</p><el-input ref="ingredientSnapshotInput" :model-value="ingredientSnapshot" type="textarea" :rows="8" readonly aria-label="菜谱食材快照" /><template #footer><el-button @click="selectIngredientSnapshot">全选内容</el-button><el-button type="primary" @click="ingredientCopyOpen = false">完成</el-button></template></el-dialog>
+    <el-dialog v-model="ingredientCopyOpen" :title="ingredientCopyScope === 'pending' ? '手动复制未备食材' : '手动复制食材清单'" width="min(560px, 92vw)" @opened="selectIngredientSnapshot" @close="clearIngredientSnapshot"><p class="copy-hint">浏览器未允许自动复制。以下是点击时的菜谱快照，之后的修改不会自动更新。</p><el-input ref="ingredientSnapshotInput" :model-value="ingredientSnapshot" type="textarea" :rows="8" readonly aria-label="菜谱食材快照" /><template #footer><el-button @click="selectIngredientSnapshot">全选内容</el-button><el-button type="primary" @click="ingredientCopyOpen = false">完成</el-button></template></el-dialog>
     <el-dialog :model-value="!!viewedPhoto" title="菜品照片" width="min(680px, 92vw)" @update:model-value="value => { if (!value) closePhoto() }" @close="closePhoto" @close-auto-focus="restorePhotoFocus"><template v-if="viewedPhoto"><img ref="previewImage" :key="`${viewedPhoto.index}-${viewedPhoto.images[viewedPhoto.index]}-${previewAttempt}`" :data-attempt="previewAttempt" class="photo-preview" tabindex="-1" :src="imageFor(viewedPhoto.images[viewedPhoto.index])" :alt="viewedPhoto.title" @load="previewLoaded" @error="previewError" /><el-alert v-if="previewUnavailable" class="photo-load-alert" type="warning" :closable="false" show-icon :title="previewRetrying ? '正在重试这张照片，菜谱内容不会改变。' : '照片暂时无法加载，菜谱内容不会改变。'"><el-button v-if="imageFor(viewedPhoto.images[viewedPhoto.index]) !== defaultImage" ref="previewRetryButton" link type="primary" :aria-disabled="previewRetrying" @click="retryPreview">{{ previewRetrying ? '正在重试…' : '重试这张照片' }}</el-button></el-alert><div class="photo-nav"><el-button :disabled="viewedPhoto.index === 0" aria-label="上一张菜品照片" @click="movePhoto(-1)">上一张</el-button><span aria-live="polite">{{ viewedPhoto.index + 1 }} / {{ viewedPhoto.images.length }}</span><el-button :disabled="viewedPhoto.index >= viewedPhoto.images.length - 1" aria-label="下一张菜品照片" @click="movePhoto(1)">下一张</el-button></div><p v-if="viewedPhoto.images.length > 1" class="photo-key-hint">也可使用键盘 ← → 切换照片</p><h3>{{ viewedPhoto.title }}</h3></template></el-dialog>
   </div>
 </template>
