@@ -23,7 +23,8 @@
       </div>
 
       <!-- 登录表单 -->
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="0" class="login-form" @submit.prevent="onSubmit">
+      <div v-if="loginComplete" class="login-success" role="status"><strong>登录信息已保存</strong><p>如果页面没有自动跳转，可以继续前往原页面。</p><RouterLink :to="redirectAfterLogin">继续进入 →</RouterLink></div>
+      <el-form v-else :model="form" :rules="rules" ref="formRef" label-width="0" class="login-form" @submit.prevent="onSubmit">
         <label class="field-label" for="login-username">用户名</label>
         <el-form-item prop="username">
           <el-input 
@@ -89,7 +90,7 @@
       </el-form>
 
       <!-- 底部提示 -->
-      <div class="footer-tips">
+      <div v-if="!loginComplete" class="footer-tips">
         <p>还没有账号？<RouterLink to="/apply-account">创建账号</RouterLink></p>
       </div>
     </div>
@@ -113,6 +114,8 @@ const formRef = ref()
 const usernameInput = ref()
 const passwordInput = ref()
 const loading = ref(false)
+const loginComplete = ref(false)
+const redirectAfterLogin = ref('/')
 const showPassword = ref(false)
 const capsLockOn = ref(false)
 const updateCapsLock = event => { capsLockOn.value = !!event.getModifierState?.('CapsLock') }
@@ -194,7 +197,7 @@ const persistSession = result => {
 }
 
 const onSubmit = async () => {
-  if (loading.value || !formRef.value) return
+  if (loginComplete.value || loading.value || !formRef.value) return
   loginError.value = ''
   loading.value = true
   let invalidInput = null
@@ -220,8 +223,12 @@ const onSubmit = async () => {
       if (preferenceSaved) ElMessage.success('登录成功')
       else ElMessage.warning('登录成功，但无法更新本浏览器的记住账号设置，请检查浏览器存储。')
       const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-      const redirect = requested.startsWith('/') && !requested.startsWith('//') && !/[\\\r\n]/.test(requested) && router.resolve(requested).matched.length ? requested : '/'
-      await router.replace(redirect)
+      let redirect = '/'
+      try { if (requested.startsWith('/') && !requested.startsWith('//') && !/[\\\r\n]/.test(requested) && router.resolve(requested).matched.length) redirect = requested } catch (_) { /* Keep the default destination. */ }
+      redirectAfterLogin.value = redirect
+      loginComplete.value = true
+      form.value.password = ''
+      try { await router.replace(redirect) } catch (_) { /* Login is already confirmed; offer the destination above. */ }
     } catch (e) {
       loginError.value = (typeof e === 'string' ? e : e?.error || e?.message) || '登录失败，请检查网络后重试。'
     }
@@ -371,6 +378,10 @@ onMounted(loadRememberedLogin)
 .password-toggle:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -3px; border-radius: 6px; }
 .password-toggle:disabled { cursor: not-allowed; opacity: 0.6; }
 .login-error { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); line-height: 1.5; overflow-wrap: anywhere; }
+.login-success { padding: 18px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary); color: var(--text-primary); line-height: 1.6; }
+.login-success p { margin: 6px 0; color: var(--text-secondary); }
+.login-success a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.login-success a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .login-hint { margin: -8px 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .remember-hint { margin: -12px 0 18px; }
 .footer-tips a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 4px; border-radius: 2px; }
