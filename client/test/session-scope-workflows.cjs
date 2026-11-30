@@ -115,7 +115,7 @@ async function main () {
     await raceContext.route('**/api/**', async route => {
       if (new URL(route.request().url()).pathname === '/api/auth/login') {
         announceLogin(); await new Promise(resolve => { releaseLogin = resolve })
-        return route.fulfill({ json: { token: 'slow-token', user: { id: 'slow', householdId: 'home-slow' } } })
+        return route.fulfill({ json: { token: 'slow-token', user: { id: 'slow', username: 'slow', householdId: 'home-slow' } } })
       }
       return route.fulfill({ json: {} })
     })

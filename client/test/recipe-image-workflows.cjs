@@ -21,7 +21,7 @@ async function main () {
       if (url.origin === base && url.pathname === '/api/uploads/external.png') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg })
       return route.fulfill({ status: 404, body: '' })
     })
-    await page.route('**/api/**', route => {
+    await page.route('**/api/**', async route => {
       const url = new URL(route.request().url()); const path = url.pathname.replace(/^\/api/, '')
       if (path === '/auth/household-scope') return route.fulfill({ json: { supportsHouseholdScope: true, householdId: 'h1' } })
       if (path === '/meals') return route.fulfill({ json: { data: meals, total: meals.length, page: 1, limit: 8 } })
@@ -31,7 +31,9 @@ async function main () {
         const body = route.request().postData()
         const field = name => body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1]
         savedFields = { imageUrl: field('imageUrl'), photos: JSON.parse(field('existingPhotos')), steps: JSON.parse(field('steps')) }
-        return route.fulfill({ json: meals[0] })
+        const fields = await new Request('http://localhost/', { method: 'PUT', headers: { 'content-type': route.request().headers()['content-type'] }, body: route.request().postDataBuffer(), duplex: 'half' }).formData()
+        const text = key => String(fields.get(key) || '').trim(); const list = key => JSON.parse(fields.get(key) || '[]')
+        return route.fulfill({ json: { _id: 'local', name: text('name'), description: text('description'), category: text('category'), subcategory: text('subcategory'), tips: text('tips'), servingSize: text('servingSize'), source: text('source'), sourcePath: text('sourcePath'), tags: list('tags'), taste: list('taste'), healthTags: list('healthTags'), prepTime: Number(text('prepTime')) || 0, cookTime: Number(text('cookTime')) || 0, spiceLevel: Number(text('spiceLevel')) || 0, rating: Number(text('rating')) || 0, difficulty: text('difficulty'), favorite: text('favorite') === 'true', imageUrl: text('imageUrl') || '/uploads/fallback.svg', photos: list('existingPhotos'), ingredients: list('ingredients'), steps: list('steps') } })
       }
       if (path === '/meals/local') return route.fulfill({ json: meals[0] })
       return route.fulfill({ json: {} })

@@ -2,6 +2,11 @@ const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 const base = process.env.EATWHAT_TEST_URL || 'http://127.0.0.1:5179'
 if (!/^http:\/\/127\.0\.0\.1:(5178|5179)$/.test(base)) throw new Error('Capability checks require a local server')
+async function receipt (request) {
+  const fields = await new Request('http://localhost/', { method: request.method(), headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+  const text = key => String(fields.get(key) || '').trim(); const list = key => JSON.parse(fields.get(key) || '[]')
+  return { _id: 'created', name: text('name'), description: text('description'), category: text('category'), subcategory: text('subcategory'), tips: text('tips'), servingSize: text('servingSize'), source: text('source'), sourcePath: text('sourcePath'), tags: list('tags'), taste: list('taste'), healthTags: list('healthTags'), prepTime: Number(text('prepTime')) || 0, cookTime: Number(text('cookTime')) || 0, spiceLevel: Number(text('spiceLevel')) || 0, rating: Number(text('rating')) || 0, difficulty: text('difficulty'), favorite: text('favorite') === 'true', imageUrl: text('imageUrl') || '/uploads/fallback.svg', photos: list('existingPhotos'), ingredients: list('ingredients'), steps: list('steps') }
+}
 
 async function main () {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined })
@@ -22,7 +27,7 @@ async function main () {
         if (mode === 'hold') { probeStarted(); await new Promise(resolve => { releaseProbe = resolve }) }
         return route.fulfill({ json: { supportsHouseholdScope: true, householdId: req.headers()['x-eatwhat-household'] } })
       }
-      if (path === '/api/meals' && req.method() === 'POST') { writes++; sentHeader = req.headers()['x-eatwhat-household']; return route.fulfill({ status: 201, json: { _id: 'created', name: '我的草稿', householdId: household, ingredients: [], steps: [] } }) }
+      if (path === '/api/meals' && req.method() === 'POST') { writes++; sentHeader = req.headers()['x-eatwhat-household']; return route.fulfill({ status: 201, json: await receipt(req) }) }
       reads++
       return route.fulfill({ json: { data: [], total: 0 } })
     })

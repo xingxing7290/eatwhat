@@ -150,6 +150,7 @@ async function main () {
     assert.equal(writes.find(item => item.path.endsWith('/meal')).body.mealId, 'meal-75')
     statusMode = 'malformed'
     await page.locator('.wish-card').filter({ hasText: '想吃面条' }).getByRole('button', { name: '标记已安排' }).click()
+    await page.getByRole('dialog', { name: '仅标记清单状态？' }).getByRole('button', { name: '仅标记状态' }).click()
     await page.getByText('状态更新结果未确认', { exact: false }).waitFor()
     await page.getByRole('button', { name: '刷新清单并核对' }).click()
     statusMode = 'valid'
@@ -157,6 +158,7 @@ async function main () {
     await page.locator('.wish-card').filter({ hasText: '想吃面条' }).getByRole('button', { name: '标记已安排' }).waitFor()
     statusMode = 'conflict'
     await page.locator('.wish-card').filter({ hasText: '想吃面条' }).getByRole('button', { name: '标记已安排' }).click()
+    await page.getByRole('dialog', { name: '仅标记清单状态？' }).getByRole('button', { name: '仅标记状态' }).click()
     await page.getByText('这条想吃已被其他成员修改或删除', { exact: false }).waitFor()
     await page.getByRole('button', { name: '刷新清单并核对' }).click()
     statusMode = 'unknown'

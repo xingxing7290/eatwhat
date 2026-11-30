@@ -14,7 +14,7 @@ async function main () {
     const memory = { _id: 'memory-a', date: '2026-10-28', title: '家宴回忆', mealType: 'dinner', photos: [local, external], mealIds: [] }
     const rows = memory.photos.map((photo, photoIndex) => ({ memoryId: 'memory-a', photoIndex, date: memory.date, title: memory.title, mealType: 'dinner', photo, meals: [] }))
     const meals = { breakfast: [], lunch: [], dinner: [] }; const today = '2026-10-28'
-    const summary = { today, todaySchedule: { meals }, todayHints: [], week: { days: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.parse(`${today}T00:00:00Z`) + (index - 3) * 86400000).toISOString().slice(0, 10), meals })) }, partnerWishlist: [], recentPhotos: rows, defaultMeals: { imported: 0, total: 0 }, imageIssues: { open: 0 }, meals: { favorites: 0 } }
+    const summary = { today, weekStart: '2026-10-26', todaySchedule: { meals }, todayHints: [], week: { days: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.parse(`${today}T00:00:00Z`) + (index - 2) * 86400000).toISOString().slice(0, 10), meals })) }, partnerWishlist: [], recentPhotos: rows, defaultMeals: { imported: 0, total: 0 }, imageIssues: { open: 0 }, meals: { favorites: 0 } }
     await page.route('**/uploads/**', route => { images.push(route.request().url()); return route.fulfill({ status: 404, body: '' }) })
     await page.route('**/api/**', route => {
       const url = new URL(route.request().url()); const path = url.pathname.replace(/^\/api/, '')
