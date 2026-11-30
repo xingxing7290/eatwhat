@@ -63,6 +63,7 @@ const wishSnapshot = ref(null);
 const wishNotice = ref('');
 const suggestionNotice = ref('');
 const savedOutsideRange = ref(false);
+const navigationNotice = ref(false);
 const searchQuery = ref('');
 const selectedMeals = ref([]);
 const initialIds = ref([]);
@@ -307,16 +308,13 @@ const saveSelection = async () => {
   }
   
   isSaving.value = true;
+  navigationNotice.value = false;
   
   try {
-    // 过滤掉null或undefined的ID，优先使用_id，其次使用id
-    const mealIds = selectedMeals.value
-      .map(meal => meal._id || meal.id)
-      .filter(id => id !== null && id !== undefined);
-    
-    // 如果没有选择有效的菜品，则提示用户
-    if (mealIds.length === 0 && selectedMeals.value.length > 0) {
-      ElMessage.warning('所选菜品ID无效，请重新选择');
+    // Do not silently drop an invalid selection when replacing a meal slot.
+    const mealIds = selectedMeals.value.map(meal => meal?._id || meal?.id);
+    if (mealIds.some(id => typeof id !== 'string' || !id.trim()) || new Set(mealIds).size !== mealIds.length) {
+      ElMessage.warning('所选菜品信息不完整或重复，请核对后重新选择');
       return;
     }
     if (mealIds.length === 0 && initialIds.value.length > 0) {
@@ -344,7 +342,10 @@ const saveSelection = async () => {
     expectedVersion.value = saved.updatedAt;
     isSaving.value = false;
     const destination = calendarDestination();
-    if (destination) await router.push(destination);
+    if (destination) {
+      try { navigationNotice.value = !!(await router.push(destination)); }
+      catch (_) { navigationNotice.value = true; }
+    }
     else savedOutsideRange.value = true;
     
   } catch (error) {
@@ -581,6 +582,7 @@ watch(() => route.fullPath, () => {
   initialIds.value = [];
   initialMeals.value = [];
   savedOutsideRange.value = false;
+  navigationNotice.value = false;
   conflict.value = false;
   saveUncertain.value = false;
   loadSelection();
@@ -620,6 +622,7 @@ onBeforeUnmount(() => {
     <el-alert v-if="suggestionNotice" type="warning" :closable="false" show-icon :title="suggestionNotice" />
     <el-alert v-if="validWeekLink(date) && !calendarDateSupported" type="info" :closable="false" show-icon :title="weekDateSupported ? '此日期超出日历支持范围；保存后将打开对应周计划。' : '此日期超出日历和完整周计划支持范围；保存后会留在本页供核对。'" />
     <el-alert v-if="savedOutsideRange" type="success" :closable="false" show-icon :title="selectionDirty ? '上次安排已保存；本页之后的改动尚未保存。此日期无法在日历或周计划中打开。' : '安排已保存；此日期无法在日历或周计划中打开，当前内容可留在本页核对。'" />
+    <el-alert v-if="navigationNotice" type="info" :closable="false" show-icon :title="selectionDirty ? '上次安排已保存，但页面未能跳转；本页之后的改动尚未保存。' : '安排已保存，但页面未能跳转。'">可继续留在本页，或使用“取消”返回安排页面。</el-alert>
     
     <div ref="selectionInfo" class="selection-info" tabindex="-1" aria-label="已选菜品">
       <div class="selected-count">
