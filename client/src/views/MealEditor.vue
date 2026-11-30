@@ -399,7 +399,7 @@ const buildPayload = () => {
   return fd;
 };
 const submit = async () => {
-  if (loading.value || loadError.value || submitting.value || saveUncertain.value || conflict.value || !versionAvailable.value || !formRef.value) return;
+  if (saved.value || loading.value || loadError.value || submitting.value || saveUncertain.value || conflict.value || !versionAvailable.value || !formRef.value) return;
   submitting.value = true;
   let invalidTarget = null;
   try {
@@ -438,7 +438,8 @@ const submit = async () => {
       else await mealStore.createMeal(buildPayload(), validateReceipt);
       ElMessage.success('菜品已保存');
       saved.value = true;
-      await router.push(saveDestination.value);
+      try { await router.push(saveDestination.value); }
+      catch (_) { /* The receipt is confirmed; the saved notice offers a way back. */ }
     } catch (e) {
       if (e?.code === 'MEAL_CONFLICT') conflict.value = true;
       else if (e?.code === 'SESSION_CHANGED' && !e.requestSent) ElMessage.warning(e.error);
@@ -471,13 +472,14 @@ watch(() => route.params.id, load, { immediate: true });
 
 <template>
   <div class="meal-editor" v-loading="loading" element-loading-text="正在加载菜品" :aria-busy="loading ? 'true' : 'false'">
-    <div class="page-header"><div><span class="eyebrow">RECIPE NOTES · 菜谱记录</span><h1>{{ pageTitle }}</h1><p>把食材、做法和自己的小诀窍整理在一起。</p><p v-if="shoppingWeek">保存后返回 {{ shoppingWeek }} 所在周的购物清单；清单不会自动更新。</p><p v-else-if="calendarDate">保存后返回 {{ calendarDate }} 的日历；排餐中的菜品引用不会改变。</p><p v-else-if="dashboardOrigin">保存后返回首页；日历中的菜品引用不会改变。</p><p v-else-if="reviewOrigin">保存后返回原来的饭桌回顾。</p></div><div class="header-actions"><el-button :disabled="submitting" @click="router.push(cancelDestination)">取消</el-button><el-button type="primary" :disabled="loading || !!loadError || saveUncertain || conflict || !versionAvailable" :loading="submitting" @click="submit">保存</el-button></div></div>
+    <div class="page-header"><div><span class="eyebrow">RECIPE NOTES · 菜谱记录</span><h1>{{ pageTitle }}</h1><p>把食材、做法和自己的小诀窍整理在一起。</p><p v-if="shoppingWeek">保存后返回 {{ shoppingWeek }} 所在周的购物清单；清单不会自动更新。</p><p v-else-if="calendarDate">保存后返回 {{ calendarDate }} 的日历；排餐中的菜品引用不会改变。</p><p v-else-if="dashboardOrigin">保存后返回首页；日历中的菜品引用不会改变。</p><p v-else-if="reviewOrigin">保存后返回原来的饭桌回顾。</p></div><div v-if="!saved" class="header-actions"><el-button :disabled="submitting" @click="router.push(cancelDestination)">取消</el-button><el-button type="primary" :disabled="loading || !!loadError || saveUncertain || conflict || !versionAvailable" :loading="submitting" @click="submit">保存</el-button></div></div>
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="`无法加载菜品：${loadError}`"><el-button link type="primary" @click="load">重新加载</el-button></el-alert>
     <el-alert v-if="editMode && !loading && !loadError && !versionAvailable" type="warning" :closable="false" show-icon title="服务器未提供有效的菜谱版本，暂时无法安全保存。" />
     <el-alert v-if="conflict" type="warning" :closable="false" show-icon title="这道菜已被其他成员修改，本次未保存。"><span>你的输入和选择的图片仍在当前页面。请先复制需要保留的内容，再查看最新菜谱并重新加载编辑页。</span> <a :href="latestMealUrl" target="_blank" rel="noopener noreferrer">查看最新菜谱</a></el-alert>
     <el-alert v-if="saveUncertain" type="warning" :closable="false" show-icon title="保存结果未确认，请先在菜谱列表核对，避免重复提交。"><el-button link type="primary" @click="allowRetry">已核对，允许重试</el-button></el-alert>
-    <nav v-if="!loading && !loadError" class="editor-sections" aria-label="菜谱编辑分区"><span>快速前往</span><button type="button" @click="jumpToEditorSection(basicHeading)">基础信息</button><button type="button" @click="jumpToEditorSection(ingredientsHeading)">食材</button><button type="button" @click="jumpToEditorSection(stepsHeading)">做法</button><button type="button" @click="jumpToEditorSection(coverHeading)">封面与照片</button></nav>
-    <el-form v-if="!loadError" ref="formRef" :model="form" :rules="rules" :disabled="loading || submitting" label-position="top" class="editor-grid">
+    <el-alert v-if="saved" type="success" :closable="false" show-icon title="菜谱已保存"><span>本次保存已确认；如果页面没有自动跳转，请返回后再继续编辑。</span> <router-link :to="saveDestination">返回上一页面 →</router-link></el-alert>
+    <nav v-if="!saved && !loading && !loadError" class="editor-sections" aria-label="菜谱编辑分区"><span>快速前往</span><button type="button" @click="jumpToEditorSection(basicHeading)">基础信息</button><button type="button" @click="jumpToEditorSection(ingredientsHeading)">食材</button><button type="button" @click="jumpToEditorSection(stepsHeading)">做法</button><button type="button" @click="jumpToEditorSection(coverHeading)">封面与照片</button></nav>
+    <el-form v-if="!saved && !loadError" ref="formRef" :model="form" :rules="rules" :disabled="loading || submitting" label-position="top" class="editor-grid">
       <section class="main-column">
         <el-card><template #header><span ref="basicHeading" class="editor-section-heading" tabindex="-1">基础信息</span></template>
           <div class="two-cols"><el-form-item label="菜品名称" prop="name"><el-input ref="nameInput" v-model="form.name" placeholder="给这道菜起个名字" maxlength="100" show-word-limit /></el-form-item><el-form-item label="分类"><el-input v-model="form.category" placeholder="家常菜、外食、甜品..." /></el-form-item></div>
@@ -518,7 +520,7 @@ watch(() => route.params.id, load, { immediate: true });
         <el-card><template #header>照片墙</template><div v-if="form.existingPhotos.length" ref="existingPhotoGrid" class="photo-grid"><div v-for="(photo, index) in form.existingPhotos" :key="`${index}-${photo}`" class="photo-item"><img :src="imageFor(photo)" :alt="`已有菜品照片 ${index + 1}`" @error="imageError" /><el-button size="small" type="danger" :aria-label="`移除已有菜品照片 ${index + 1}`" @click="removeExistingPhoto(index, $event)">移除</el-button></div></div><div v-if="removedPhotos.length" class="photo-undo" role="status"><span>已移除 {{ removedPhotos.length }} 张，保存后生效。</span><el-button ref="undoPhotoButton" link type="primary" @click="undoPhotoRemoval">撤销最近移除</el-button></div><el-upload ref="galleryUpload" class="gallery-upload" action="#" :accept="photoAccept" :limit="12" :on-exceed="() => ElMessage.warning('每次最多上传 12 张照片')" :auto-upload="false" multiple list-type="picture-card" v-model:file-list="photoFiles" :on-change="onPhotosChange"><template #file="{ file, index }"><div class="queued-photo"><img v-if="!unavailableGalleryPreviews.has(file.uid)" :src="file.url" alt="" @error="markGalleryPreviewUnavailable(file.uid)" /><div v-else class="queued-photo-unavailable">无法预览，文件仍在待上传列表</div><span :title="file.name">{{ file.name }}</span><button type="button" class="queued-photo-remove" :data-queued-uid="file.uid" :disabled="loading || submitting" :aria-label="`移除第 ${index + 1} 张待上传照片：${file.name}`" @click.stop="removeQueuedPhoto(file, $event)">移除照片</button></div></template></el-upload><button ref="galleryPicker" type="button" class="gallery-picker" :disabled="loading || submitting" aria-describedby="gallery-photo-help" @click="chooseGalleryPhotos"><el-icon aria-hidden="true"><Plus /></el-icon>添加菜品照片</button><p id="gallery-photo-help" class="photo-hint">每次最多上传 12 张，步骤图每次最多上传 20 张。待上传照片可逐张移除。</p></el-card>
       </aside>
     </el-form>
-    <section v-if="!loading && !loadError" class="editor-footer" aria-label="菜谱保存操作">
+    <section v-if="!saved && !loading && !loadError" class="editor-footer" aria-label="菜谱保存操作">
       <p role="status">{{ saveUncertain || conflict ? '保存状态需要先核对，当前输入仍保留。' : dirty ? '有未保存的修改，请检查食材和步骤。' : '当前没有未保存的修改。' }}</p>
       <el-button type="primary" :disabled="!!loadError || saveUncertain || conflict || !versionAvailable" :loading="submitting" @click="submit">保存菜谱</el-button>
     </section>
