@@ -44,6 +44,8 @@ const shareInput = ref(null);
 const summarySnapshot = ref('');
 const summarySnapshotInput = ref(null);
 const copyingSummary = ref(false);
+let summaryCopyEpoch = 0;
+const clearSummarySnapshot = () => { summaryCopyEpoch++; summarySnapshot.value = ''; };
 const now = ref(Date.now());
 const form = reactive({ title: '', eventAt: null, hours: 72 });
 const editForm = reactive({ title: '', eventAt: null });
@@ -224,6 +226,7 @@ async function refreshExpiredList(event) {
   if (hadFocus && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) headerRefresh.value?.$el?.focus();
 }
 async function readDetail(id, review = false) {
+  clearSummarySnapshot();
   const sequence = ++detailSequence; detailLoading.value = true; detailError.value = '';
   if (review && mutationIssue.value) mutationIssue.value.checked = false;
   try {
@@ -250,7 +253,7 @@ async function openDetail(item) {
 async function closeDetail(done) {
   if (working.value || mutationIssue.value) return ElMessage.warning('请先完成操作或核对最新状态');
   if (editDirty.value) { try { await ElMessageBox.confirm('关闭会放弃尚未保存的宴请信息。', '放弃修改？', { type: 'warning', confirmButtonText: '放弃修改', cancelButtonText: '继续编辑' }); } catch (_) { return; } }
-  editing.value = false; detailSequence++; detail.value = null; expandedOrders.value = []; orderSearch.value = ''; summarySnapshot.value = ''; selectedId.value = ''; done();
+  editing.value = false; detailSequence++; detail.value = null; expandedOrders.value = []; orderSearch.value = ''; clearSummarySnapshot(); selectedId.value = ''; done();
 }
 async function closeCreate(done) {
   if (working.value || pending.value) return ElMessage.warning('请先完成或核对安全创建');
@@ -348,6 +351,8 @@ async function finishReview() {
 }
 async function copyDishSummary() {
   if (copyingSummary.value || detailLoading.value || detailError.value || mutationIssue.value || summaryNeedsManualReview.value || summaryDetailsMismatch.value || !detail.value?.summary?.dishes?.length) return;
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
   const currentId = selectedId.value;
   const source = document.activeElement;
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
@@ -357,12 +362,12 @@ async function copyDishSummary() {
     ...dish.notes.map(note => `  备注：${clean(note)}`)
   ]);
   const text = [`${clean(detail.value.title)} · 点菜汇总`, '当前读取的汇总快照；不含点菜链接，后续变化请刷新核对。', ...lines].join('\n');
-  copyingSummary.value = true; summarySnapshot.value = '';
+  copyingSummary.value = true; clearSummarySnapshot(); const epoch = summaryCopyEpoch;
   try {
     await navigator.clipboard.writeText(text);
-    if (alive && detailOpen.value && selectedId.value === currentId) ElMessage.success('已复制点菜汇总；后续变化请刷新核对');
+    if (alive && detailOpen.value && selectedId.value === currentId && epoch === summaryCopyEpoch && sessionIsCurrent(scope)) ElMessage.success('已复制点菜汇总；后续变化请刷新核对');
   } catch (_) {
-    if (alive && detailOpen.value && selectedId.value === currentId) {
+    if (alive && detailOpen.value && selectedId.value === currentId && epoch === summaryCopyEpoch && sessionIsCurrent(scope)) {
       summarySnapshot.value = text;
       await nextTick();
       const focused = document.activeElement;
@@ -374,13 +379,15 @@ async function copyDishSummary() {
 }
 async function copyLink() {
   now.value = Date.now();
+  const scope = currentSessionScope();
+  if (!scope.token || !scope.householdId || !sessionIsCurrent(scope)) return ElMessage.warning('请先确认当前登录和小家');
   const url = safeShareUrl(detail.value?.shareUrl); if (!url || !canShare.value) return;
   const source = document.activeElement;
-  try { await navigator.clipboard.writeText(url); ElMessage.success('点菜链接已复制'); }
+  try { await navigator.clipboard.writeText(url); if (alive && detailOpen.value && sessionIsCurrent(scope) && safeShareUrl(detail.value?.shareUrl) === url && canShare.value) ElMessage.success('点菜链接已复制'); }
   catch (_) {
     await nextTick();
     now.value = Date.now();
-    if (!alive || !detailOpen.value || working.value || !canShare.value || safeShareUrl(detail.value?.shareUrl) !== url) return;
+    if (!alive || !detailOpen.value || working.value || !sessionIsCurrent(scope) || !canShare.value || safeShareUrl(detail.value?.shareUrl) !== url) return;
     const input = shareInput.value?.input;
     const focused = document.activeElement;
     if (input && (!focused || focused === document.body || focused === source || !focused.isConnected)) {
@@ -389,8 +396,8 @@ async function copyLink() {
   }
 }
 const refreshClock = () => { now.value = Date.now(); };
-onMounted(() => { pending.value = readPending(); load(); window.addEventListener('focus', refreshClock); document.addEventListener('visibilitychange', refreshClock); clockTimer = setInterval(refreshClock, 30000); });
-onBeforeUnmount(() => { alive = false; listSequence++; detailSequence++; window.removeEventListener('focus', refreshClock); document.removeEventListener('visibilitychange', refreshClock); clearInterval(clockTimer); clearTimeout(filterTimer); });
+onMounted(() => { pending.value = readPending(); load(); window.addEventListener('focus', refreshClock); for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.addEventListener(name, clearSummarySnapshot); document.addEventListener('visibilitychange', refreshClock); clockTimer = setInterval(refreshClock, 30000); });
+onBeforeUnmount(() => { alive = false; listSequence++; detailSequence++; window.removeEventListener('focus', refreshClock); for (const name of ['eatwhat-session-changed', 'eatwhat-session-expired', 'eatwhat-session-adopted', 'eatwhat-session-user-updated']) window.removeEventListener(name, clearSummarySnapshot); document.removeEventListener('visibilitychange', refreshClock); clearInterval(clockTimer); clearTimeout(filterTimer); });
 </script>
 
 <template>
@@ -417,7 +424,7 @@ onBeforeUnmount(() => { alive = false; listSequence++; detailSequence++; window.
         <el-alert v-if="!validVersion(detail)" type="warning" :closable="false" show-icon title="服务器未提供安全版本信息，详情暂时只能查看。" />
         <section class="share-panel"><div><span class="eyebrow">GUEST LINK</span><h3>客人点菜链接</h3><p>请只分享给受邀客人，任何持有链接的人都可以查看菜单。</p><p v-if="linkExpired">链接已过期，不能重新开放或更换。</p></div><el-input ref="shareInput" :model-value="canShare ? safeShareUrl(detail.shareUrl) : ''" readonly aria-label="客人点菜链接" placeholder="链接暂不可用，请先核对" /><div class="inline-actions"><el-button :disabled="!canShare || working || linkExpired" @click="copyLink"><el-icon><Link /></el-icon>复制链接</el-button><el-button :disabled="!canChange || linkExpired || !['open', 'locked'].includes(detail.status)" @click="rotateLink">更换链接</el-button></div></section>
         <div class="status-actions"><el-button v-if="detailStatus === 'open'" :disabled="!canChange || editing" @click="setStatus('locked')">锁单</el-button><el-button v-if="detailStatus === 'locked'" :disabled="!canChange || editing || linkExpired" @click="setStatus('open')">继续点菜</el-button><el-button v-if="['open', 'locked', 'expired'].includes(detailStatus)" :disabled="!canChange || editing" @click="setStatus('completed')">标记完成</el-button><el-button v-if="['open', 'locked', 'expired'].includes(detailStatus)" type="danger" plain :disabled="!canChange || editing" @click="setStatus('cancelled')">取消宴请</el-button></div>
-        <section class="summary"><div class="summary-head"><div><span class="eyebrow">ORDER SUMMARY</span><h3>大家想吃</h3></div><span>{{ detail.summary.guestCount }} 份点菜单 · {{ detail.summary.totalQuantity }} 份菜</span></div><div class="summary-copy"><el-button :loading="copyingSummary" :disabled="detailLoading || !!detailError || !!mutationIssue || summaryNeedsManualReview || summaryDetailsMismatch || !detail.summary.dishes.length" @click="copyDishSummary">复制菜品汇总</el-button><span>包含客人称呼与菜品备注，不含点菜链接；复制的是当前快照。</span></div><div v-if="summarySnapshot" class="summary-snapshot"><p>自动复制未完成，请手动复制以下快照；后续点菜变化不会自动更新。</p><el-input ref="summarySnapshotInput" :model-value="summarySnapshot" type="textarea" :rows="6" readonly aria-label="点菜汇总快照" /><el-button @click="summarySnapshotInput?.textarea?.focus(); summarySnapshotInput?.textarea?.select()">全选快照</el-button></div><p v-if="summaryNeedsManualReview" class="dialog-note" role="status">部分旧点单缺少菜品标识，无法逐菜自动核对，请对照下方客人点菜单确认。</p><p v-else-if="summaryDetailsMismatch" class="dialog-note" role="alert">汇总中的客人或备注与点菜单不一致，请以下方客人点菜单为准并重新核对。</p><div v-if="!detail.summary.dishes.length" class="summary-empty">还没有客人提交点菜单。</div><div v-else class="dish-list"><div v-for="dish in detail.summary.dishes" :key="dish.mealId || dish.name" class="dish-row"><div><strong>{{ dish.name }}</strong><small>{{ (dish.guestNames || []).join('、') }}</small><small v-for="(note, index) in dish.notes || []" :key="index">{{ note }}</small></div><b>× {{ dish.quantity }}</b></div></div></section>
+        <section class="summary"><div class="summary-head"><div><span class="eyebrow">ORDER SUMMARY</span><h3>大家想吃</h3></div><span>{{ detail.summary.guestCount }} 份点菜单 · {{ detail.summary.totalQuantity }} 份菜</span></div><div class="summary-copy"><el-button :loading="copyingSummary" :disabled="detailLoading || !!detailError || !!mutationIssue || summaryNeedsManualReview || summaryDetailsMismatch || !detail.summary.dishes.length" @click="copyDishSummary">复制菜品汇总</el-button><span>包含客人称呼与菜品备注，不含点菜链接；复制的是当前快照。</span></div><div v-if="summarySnapshot" class="summary-snapshot"><p>自动复制未完成，请手动复制以下快照；后续点菜变化不会自动更新。</p><el-input ref="summarySnapshotInput" :model-value="summarySnapshot" type="textarea" :rows="6" readonly aria-label="点菜汇总快照" /><div><el-button @click="summarySnapshotInput?.textarea?.focus(); summarySnapshotInput?.textarea?.select()">全选快照</el-button><el-button @click="clearSummarySnapshot">关闭快照</el-button></div></div><p v-if="summaryNeedsManualReview" class="dialog-note" role="status">部分旧点单缺少菜品标识，无法逐菜自动核对，请对照下方客人点菜单确认。</p><p v-else-if="summaryDetailsMismatch" class="dialog-note" role="alert">汇总中的客人或备注与点菜单不一致，请以下方客人点菜单为准并重新核对。</p><div v-if="!detail.summary.dishes.length" class="summary-empty">还没有客人提交点菜单。</div><div v-else class="dish-list"><div v-for="dish in detail.summary.dishes" :key="dish.mealId || dish.name" class="dish-row"><div><strong>{{ dish.name }}</strong><small>{{ (dish.guestNames || []).join('、') }}</small><small v-for="(note, index) in dish.notes || []" :key="index">{{ note }}</small></div><b>× {{ dish.quantity }}</b></div></div></section>
         <section v-if="detail.orders.length" class="orders"><div class="orders-heading"><h3>客人点菜单</h3><div class="inline-actions"><el-button :aria-disabled="allOrdersExpanded" @click="expandAllOrders">全部展开</el-button><el-button :aria-disabled="!expandedOrders.length" @click="collapseAllOrders">全部收起</el-button></div></div><div class="order-search"><el-input v-model="orderSearch" clearable maxlength="100" aria-label="搜索客人点菜单" placeholder="搜索客人、菜品或备注" /><p aria-live="polite">显示 {{ matchingOrders.length }} / {{ detail.orders.length }} 份；仅筛选下方列表，上方汇总不变。“全部展开 / 收起”作用于所有点菜单。</p><div v-if="orderSearch.trim()" class="matching-actions"><el-button :aria-disabled="!matchingOrders.length || allMatchingExpanded" @click="expandMatchingOrders">展开匹配订单</el-button><el-button :aria-disabled="!anyMatchingExpanded" @click="collapseMatchingOrders">收起匹配订单</el-button><span>不改变其他订单的展开状态。</span></div></div><p v-if="hasDuplicateGuestNames" class="dialog-note" role="status">有客人使用相同称呼，汇总中的称呼会合并；请按下方序号逐份核对。</p><p v-if="!matchingOrders.length" class="order-search-empty">没有匹配的点菜单，请调整搜索。</p><el-collapse v-else v-model="expandedOrders"><el-collapse-item v-for="{ order, index: orderIndex } in matchingOrders" :key="order.id" :name="order.id" :title="`${order.guestName} · 第 ${orderIndex + 1} 份 · ${dateText(order.submittedAt)}`"><p v-for="(item, index) in order.items || []" :key="index">{{ item.name }} × {{ item.quantity }}<span v-if="item.note"> · {{ item.note }}</span></p><p v-if="order.note" class="muted">整单备注：{{ order.note }}</p></el-collapse-item></el-collapse></section>
       </template>
     </el-dialog>
