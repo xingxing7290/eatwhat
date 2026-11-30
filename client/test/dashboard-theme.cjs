@@ -84,7 +84,7 @@ async function main() {
       }
     }
     const shortcuts = page.locator('.quick-links a');
-    assert.deepEqual(await shortcuts.evaluateAll(links => links.map(link => link.getAttribute('href'))), ['/weekly-plan?week=2026-10-26', '/shopping-list?week=2026-10-26', '/meals', '/review']);
+    assert.deepEqual(await shortcuts.evaluateAll(links => links.map(link => link.getAttribute('href'))), ['/weekly-plan?week=2026-10-26', '/shopping-list?week=2026-10-26', '/meals', '/review', '/guest-orders', '/anniversaries']);
     assert.match(await shortcuts.first().innerText(), /查看周计划.*查看首页所示周，按需生成草稿/s, 'the shortcut must describe navigation rather than imply automatic generation');
     for (const link of await shortcuts.all()) assert.ok((await link.boundingBox()).height >= 44, 'shortcut touch target');
     await page.keyboard.press('Tab');

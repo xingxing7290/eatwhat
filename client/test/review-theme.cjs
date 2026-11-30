@@ -18,7 +18,7 @@ async function main () {
     await page.getByRole('button', { name: '复制本期链接' }).click()
     await page.getByRole('textbox', { name: '手动复制本期链接' }).waitFor()
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' })
-    const checks = ['.intro h2', '.intro p', '.metric span', '.metric strong', '.metric small', '.metric-note', '.favorites h2', '.explain', '.meal-row strong', '.meal-row small', '.rank', '.bar-row span', '.bar-row strong', '.mood-list span', '.current-note', '.recent-list strong', '.period-controls .el-radio-button.is-active .el-radio-button__inner', '.period-navigation button:first-child', '.manual-copy label', '.manual-copy input', '.copy-notice']
+    const checks = ['.intro h2', '.intro p', '.metric span', '.metric strong', '.metric small', '.metric-note', '.favorites h2', '.explain', '.meal-row strong', '.meal-row small', '.rank', '.category-link', '.bar-row strong', '.mood-list span', '.current-note', '.recent-list strong', '.period-controls .el-radio-button.is-active .el-radio-button__inner', '.period-navigation button:first-child', '.manual-copy label', '.manual-copy input', '.copy-notice']
     for (const dark of [false, true]) {
       await page.evaluate(value => { document.documentElement.classList.toggle('dark', value); document.querySelector('.app-container').classList.toggle('dark-mode', value) }, dark)
       for (const [width, height] of [[1280, 900], [390, 844]]) {
