@@ -17,13 +17,14 @@
         请先用刚填写的用户名和密码尝试登录，避免重复创建账号。密码不会自动带入登录页。如果无法登录，再返回此页重新填写。
         <div><el-button link type="primary" @click="goToLogin">前往登录</el-button><el-button link @click="continueAfterUncertain">继续填写</el-button></div>
       </el-alert>
+      <el-alert v-if="registrationComplete" class="uncertain-alert" title="账号已创建" type="success" :closable="false" show-icon>账号创建已确认；如果页面没有自动跳转，请前往登录。密码不会自动带入。<div><el-button link type="primary" @click="goToLogin">前往登录</el-button></div></el-alert>
       <el-alert v-if="invalidInviteLink" class="uncertain-alert" title="邀请链接中的邀请码过长，请向家人重新确认。" type="warning" :closable="false" show-icon />
       <el-alert v-if="registrationError" class="uncertain-alert registration-error" :title="registrationError" type="error" :closable="false" show-icon />
-      <div v-if="hasExistingSession && hasLinkInvite" class="existing-account">
+      <div v-if="!registrationComplete && hasExistingSession && hasLinkInvite" class="existing-account">
         <p>已经登录？可以使用当前账号加入邀请的小家，无需重新注册。</p>
         <el-button :disabled="loading || uncertain || !form.inviteCode.trim() || form.inviteCode.trim().length > 20" @click="useCurrentAccount">使用当前账号加入</el-button>
       </div>
-      <el-form :model="form" :rules="rules" ref="formRef" label-position="top" class="apply-form" :disabled="loading || uncertain" @submit.prevent="onSubmit">
+      <el-form v-if="!registrationComplete" :model="form" :rules="rules" ref="formRef" label-position="top" class="apply-form" :disabled="loading || uncertain" @submit.prevent="onSubmit">
         <div class="mode-heading">选择小家</div>
         <el-radio-group v-model="mode" class="mode-picker" aria-label="选择小家方式" @change="registrationError = ''">
           <el-radio-button label="create">创建小家</el-radio-button>
@@ -173,7 +174,7 @@ const useCurrentAccount = async () => {
   try { return await router.push({ name: 'settings', hash: `#invite=${encodeURIComponent(code)}` }) } finally { transferringInvite = false }
 }
 const onSubmit = async () => {
-  if (loading.value || uncertain.value || !formRef.value) return
+  if (registrationComplete.value || loading.value || uncertain.value || !formRef.value) return
   registrationError.value = ''
   const origin = document.activeElement
   let focusField = ''
@@ -192,12 +193,11 @@ const onSubmit = async () => {
       })
       if (!result?.user?.id) throw new Error('注册响应不完整')
       registrationComplete.value = true
+      form.value.password = ''
+      form.value.confirmPassword = ''
       ElMessage.success('账号已创建，请登录')
-      const failure = await router.replace({
-        name: 'login',
-        query: { username: form.value.username.trim() }
-      })
-      if (failure) { registrationComplete.value = false; uncertain.value = true }
+      try { await router.replace({ name: 'login', query: { username: form.value.username.trim() } }) }
+      catch (_) { /* The account was created; the success panel offers login. */ }
     } catch (e) {
       registrationComplete.value = false
       const message = e?.error || ''
