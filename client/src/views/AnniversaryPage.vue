@@ -30,6 +30,9 @@ const boardLimit = 12;
 const boardTotal = ref(0);
 const boardCounts = ref({ upcoming: 0, past: 0, unknown: 0 });
 const boardPages = computed(() => Math.max(1, Math.ceil(boardTotal.value / boardLimit)));
+const pageInput = ref('1');
+const pageInputError = ref('');
+watch([boardPage, boardPages], () => { pageInput.value = String(boardPage.value); pageInputError.value = ''; });
 const templates = ref([]);
 const templateError = ref('');
 const templateLoading = ref(false);
@@ -431,6 +434,18 @@ const load = async () => {
   finally { if (alive && sequence === menuSequence) loading.value = false; }
 };
 const changePage = page => { if (loading.value || deleteIssue.value || page < 1 || page > boardPages.value || page === boardPage.value) return; boardPage.value = page; load(); };
+const jumpToPage = () => {
+  if (loading.value || deleteIssue.value) return;
+  const input = pageInput.value.trim();
+  const page = Number(input);
+  if (!/^[0-9]+$/.test(input) || !Number.isSafeInteger(page) || page < 1 || page > boardPages.value) {
+    pageInputError.value = `请输入 1 到 ${boardPages.value} 之间的页码。`;
+    return;
+  }
+  pageInputError.value = '';
+  pageInput.value = String(page);
+  changePage(page);
+};
 const refreshMenus = async () => {
   if (loading.value || busy.value || dialogVisible.value || deleteIssue.value || editIssue.value || saveUncertain.value) return;
   const origin = document.activeElement;
@@ -536,7 +551,7 @@ onBeforeUnmount(() => { alive = false; menuSequence++; mealSequence++; if (mealT
         </div>
       </el-card>
       </div></section>
-      <nav v-if="boardMode && boardTotal > boardLimit" class="board-pagination" aria-label="纪念日菜单分页"><el-button :disabled="loading || boardPage <= 1 || !!deleteIssue" @click="changePage(boardPage - 1)">上一页</el-button><span aria-live="polite">第 {{ boardPage }} / {{ boardPages }} 页</span><el-button :disabled="loading || boardPage >= boardPages || !!deleteIssue" @click="changePage(boardPage + 1)">下一页</el-button></nav>
+      <nav v-if="boardMode && boardTotal > boardLimit" class="board-pagination" aria-label="纪念日菜单分页"><el-button :disabled="loading || boardPage <= 1 || !!deleteIssue" @click="changePage(boardPage - 1)">上一页</el-button><span aria-live="polite">第 {{ boardPage }} / {{ boardPages }} 页</span><el-button :disabled="loading || boardPage >= boardPages || !!deleteIssue" @click="changePage(boardPage + 1)">下一页</el-button><form class="page-jump" novalidate @submit.prevent="jumpToPage"><label for="anniversary-page-input">跳至</label><input id="anniversary-page-input" v-model="pageInput" type="text" inputmode="numeric" maxlength="15" :disabled="loading || !!deleteIssue" :aria-invalid="!!pageInputError" :aria-describedby="pageInputError ? 'anniversary-page-error' : undefined" @input="pageInputError = ''" /><span>页</span><el-button native-type="submit" :disabled="loading || !!deleteIssue">前往</el-button><span v-if="pageInputError" id="anniversary-page-error" class="page-error" role="alert">{{ pageInputError }}</span></form></nav>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑纪念日菜单' : '新增纪念日菜单'" width="min(620px, 92vw)" :close-on-click-modal="!saving && !confirmingSlot" :close-on-press-escape="!saving && !confirmingSlot" :show-close="!saving && !confirmingSlot">
@@ -604,6 +619,10 @@ h1 { margin-top:8px; font-family:Georgia,'Songti SC',serif; font-size:clamp(26px
 .menu-content { display: flex; flex-direction: column; gap: 22px; }
 .board-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; color: var(--text-primary); }
 .board-pagination :deep(.el-button) { min-height: 44px; margin: 0; }
+.page-jump { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.page-jump input { box-sizing: border-box; width: 76px; min-height: 44px; padding: 0 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font: inherit; text-align: center; }
+.page-jump input:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
+.page-error { flex-basis: 100%; color: var(--el-color-danger); font-size: 13px; text-align: center; }
 .menu-group { display: flex; flex-direction: column; gap: 12px; }
 .group-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 3px; color: var(--text-primary); }
 .group-heading h2 { font-size: 19px; }.group-heading span { font-size: 13px; }
