@@ -1644,10 +1644,12 @@ async function main() {
       const browserWishCard = pages[0].locator('.wish-card').filter({ hasText: '浏览器协作投票' });
       assert.equal((await request(`/wishlist/${browserVote._id}/vote`, { method: 'PUT', token: tokenPartner, body: { voted: false } })).status, 200);
       await browserWishCard.getByRole('button', { name: '标记已安排' }).click();
+      await pages[0].getByRole('dialog', { name: '仅标记清单状态？' }).getByRole('button', { name: '仅标记状态' }).click();
       await pages[0].getByText('这条想吃已被其他成员修改或删除', { exact: false }).waitFor();
       assert.equal((await WishlistItem.findById(browserVote._id)).status, 'open');
       await pages[0].getByRole('button', { name: '刷新清单并核对' }).click();
       await browserWishCard.getByRole('button', { name: '标记已安排' }).click();
+      await pages[0].getByRole('dialog', { name: '仅标记清单状态？' }).getByRole('button', { name: '仅标记状态' }).click();
       await browserWishCard.getByRole('button', { name: '重新想吃' }).waitFor();
       await pages[1].getByRole('button', { name: '删除浏览器协作投票' }).click();
       await pages[1].getByRole('button', { name: '确定', exact: true }).click();

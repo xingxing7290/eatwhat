@@ -326,16 +326,17 @@ const save = async () => {
   }
   finally { saving.value = false; }
 };
-const runAction = async (item, label, action, verify = null) => {
+const runAction = async (item, label, action, verify = null, focusOrigin = null) => {
   if (!item?._id || busy.value || loading.value || loadError.value || actionIssue.value || actionLocked.value) return;
-  const hadFocus = document.activeElement?.closest('.wish-card')?.dataset.wishId === item._id;
+  const hadFocus = (focusOrigin || document.activeElement)?.closest?.('.wish-card')?.dataset.wishId === item._id;
   actionId.value = item._id;
   try { const result = await action(); if (verify && !verify(result)) throw new Error('操作响应不完整'); await load(); }
   catch (e) { actionIssue.value = e?.code === 'WISH_CONFLICT' ? '这条想吃已被其他成员修改或删除，本次未操作；请刷新清单并核对。' : `${label}结果未确认，请刷新清单并核对后再操作；先前请求仍可能稍后完成。`; }
   finally { actionId.value = ''; }
   if (hadFocus && !loadError.value && !filteredItems.value.some(row => row._id === item._id)) {
     await nextTick();
-    if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) (statusFilterGroup.value?.querySelector('button[aria-pressed="true"]') || addWishButton.value?.$el)?.focus();
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused === focusOrigin || !focused.isConnected || focused.closest?.('.el-message-box')) (statusFilterGroup.value?.querySelector('button[aria-pressed="true"]') || addWishButton.value?.$el)?.focus();
   }
 };
 const vote = item => {
@@ -343,13 +344,14 @@ const vote = item => {
   const target = !item.votedByMe;
   return runAction(item, '投票', () => api.wishlist.setVote(item._id, target), result => result?._id === item._id && result.votedByMe === target);
 };
-const setStatus = (item, status) => {
+const setStatus = (item, status, focusOrigin = null) => {
   if (!validWishVersion(item)) return ElMessage.warning('服务器未提供有效的记录版本，暂时不能安全修改状态');
-  return runAction(item, '状态更新', () => api.wishlist.updateStatus(item._id, status, item.editVersion), result => result?._id === item._id && result.status === status);
+  return runAction(item, '状态更新', () => api.wishlist.updateStatus(item._id, status, item.editVersion), result => result?._id === item._id && result.status === status, focusOrigin);
 };
 const markPlanned = async item => {
   if (!item?._id || busy.value || loading.value || loadError.value || actionIssue.value || actionLocked.value || !validWishVersion(item)) return;
   const expectedId = item._id;
+  const focusOrigin = document.activeElement;
   const expectedVersion = { ...item.editVersion };
   confirmingId.value = expectedId;
   try {
@@ -359,7 +361,7 @@ const markPlanned = async item => {
   if (!alive || busy.value || loading.value || loadError.value || actionIssue.value || actionLocked.value) return;
   const latest = items.value.find(row => row._id === expectedId);
   if (!latest || latest.status !== 'open' || !sameVersion(latest.editVersion, expectedVersion)) return ElMessage.warning('想吃记录已变化，请先刷新核对');
-  return setStatus(latest, 'planned');
+  return setStatus(latest, 'planned', focusOrigin);
 };
 const remove = async (item) => {
   if (busy.value || loading.value || loadError.value || actionIssue.value || actionLocked.value) return;

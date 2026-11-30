@@ -13,7 +13,7 @@ async function main () {
     await page.addInitScript(() => { localStorage.setItem('token', 'test'); localStorage.setItem('user', JSON.stringify({ id: 'u1', householdId: 'h1' })) })
     let version = 1; let mode = 'ok'; let writes = 0; let reloadFails = false; let sourceFails = true; let sourceHold = false; let releaseSource; let recipeWrites = 0
     const sourceId = '0123456789abcdef01234567'
-    const recipe = { _id: sourceId, name: '菠菜菜谱', ingredients: [{ name: '菠菜', amount: '' }], steps: [], photos: [], tags: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
+    const recipe = { _id: sourceId, name: '菠菜菜谱', description: '', category: '', subcategory: '', tips: '', servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: '/uploads/fallback.svg', ingredients: [{ name: '菠菜', amount: '' }], steps: [], photos: [], supportsConditionalEdit: true, editVersion: { revision: 'v1', updatedAt: null } }
     let items = [
       { _id: 'manual', name: '鸡蛋', amount: '2个', category: 'meat_egg', checked: true, manual: true },
       { _id: 'generated', name: '菠菜', amount: '1把', category: 'vegetable', checked: false, manual: false, quantityComplete: false, sourceMealIds: ['0123456789abcdef01234567', 'invalid', '0123456789abcdef01234567'] }

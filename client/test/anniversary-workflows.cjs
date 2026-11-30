@@ -23,7 +23,11 @@ async function main () {
       else if (req.method() === 'GET' && path === '/anniversary-templates') {
         if (failTemplates) return route.fulfill({ status: 503, json: { error: '模板暂时离线' } })
         data = [{ key: 'birthday', title: '生日菜单', theme: '生日', description: '一起庆祝', structure: [] }]
-      } else if (req.method() === 'POST' && path === '/anniversaries') { saved = req.postData(); data = { _id: 'created' } }
+      } else if (req.method() === 'POST' && path === '/anniversaries') {
+        saved = req.postData()
+        const fields = await new Request('http://localhost/', { method: 'POST', headers: { 'content-type': req.headers()['content-type'] }, body: req.postDataBuffer(), duplex: 'half' }).formData()
+        data = { _id: 'created', title: String(fields.get('title') || '').trim(), date: String(fields.get('date') || '').trim(), theme: String(fields.get('theme') || '').trim(), description: String(fields.get('description') || '').trim(), meals: JSON.parse(fields.get('meals') || '{}'), photos: fields.getAll('photos').map((_, index) => `/uploads/photo-${index}.png`) }
+      }
       else if (req.method() === 'DELETE' && path === '/anniversaries/ann-a') {
         assert.equal(JSON.parse(url.searchParams.get('expectedEditVersion')).revision, revision)
         if (deleteMode === 'conflict') { revision = 'v2'; return route.fulfill({ status: 409, json: { code: 'ANNIVERSARY_CONFLICT', error: '菜单已变化' } }) }
