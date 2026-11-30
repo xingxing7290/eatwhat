@@ -480,9 +480,17 @@ const save = async () => {
       fd.append('expectedEditVersion', JSON.stringify(editing.value.version));
     } else fd.append('meals', JSON.stringify(form.meals));
     photoFiles.value.forEach(file => fd.append('photos', file.raw || file));
+    const expectedText = Object.fromEntries(['title', 'date', 'theme', 'description'].map(key => [key, String(form[key] || '').trim()]));
+    const expectedMeals = fd.has('meals') ? JSON.parse(fd.get('meals')) : {};
+    const expectedPhotos = (!editing.value || fd.has('existingPhotos') || photoFiles.value.length) ? [...(editing.value ? form.existingPhotos : [])] : null;
+    const uploadedCount = photoFiles.value.length;
     const result = editing.value ? await api.anniversary.update(editing.value.id, fd) : await api.anniversary.create(fd);
     if (!result?._id && !result?.id) throw new Error('保存响应不完整');
     if (editing.value && (String(result._id || result.id) !== editing.value.id || !validVersion(result))) throw new Error('保存响应不完整');
+    const textMatches = Object.entries(expectedText).every(([key, value]) => result[key] === value);
+    const mealsMatch = Object.entries(expectedMeals).every(([type, ids]) => Array.isArray(result.meals?.[type]) && result.meals[type].length === ids.length && result.meals[type].every((meal, index) => (typeof meal === 'string' ? meal : mealId(meal)) === String(ids[index])));
+    const photosMatch = !expectedPhotos || (Array.isArray(result.photos) && result.photos.length === expectedPhotos.length + uploadedCount && result.photos.every(photo => typeof photo === 'string' && !!photo.trim()) && expectedPhotos.every((photo, index) => result.photos[index] === photo));
+    if (!textMatches || !mealsMatch || !photosMatch) throw new Error('保存回执与提交内容不一致');
     ElMessage.success(`纪念日菜单已保存${filtersActive.value || boardMode.value ? '；如未显示，请检查筛选条件或其他页' : ''}`);
     dialogVisible.value = false;
     reset();
