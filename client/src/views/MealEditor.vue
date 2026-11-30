@@ -441,7 +441,8 @@ const submit = async () => {
         const normalizeId = value => /^[a-f\d]{24}$/i.test(value) ? value.toLowerCase() : value;
         const ingredientsMatch = Array.isArray(meal?.ingredients) && meal.ingredients.length === expectedIngredients.length && meal.ingredients.every((item, index) => item && typeof item.name === 'string' && typeof item.amount === 'string' && item.name === expectedIngredients[index].name && item.amount === expectedIngredients[index].amount);
         const stepsMatch = Array.isArray(meal?.steps) && meal.steps.length === expectedSteps.length && meal.steps.every((step, index) => step && typeof step.description === 'string' && typeof step.imageUrl === 'string' && step.description === expectedSteps[index].description && (expectedSteps[index].uploaded ? !!step.imageUrl.trim() : step.imageUrl === expectedSteps[index].imageUrl));
-        const fieldsMatch = textFields.every(key => typeof meal?.[key] === 'string' && meal[key] === expectedText[key]) &&
+        const normalizeLines = value => String(value).replace(/\r\n?/g, '\n');
+        const fieldsMatch = textFields.every(key => typeof meal?.[key] === 'string' && normalizeLines(meal[key]) === normalizeLines(expectedText[key])) &&
           listFields.every(key => Array.isArray(meal?.[key]) && meal[key].length === expectedLists[key].length && meal[key].every((value, index) => value === expectedLists[key][index])) &&
           Object.entries(expectedNumbers).every(([key, value]) => typeof meal?.[key] === 'number' && meal[key] === value) && meal?.difficulty === expectedDifficulty && meal?.favorite === expectedFavorite;
         const remainingPhotos = Array.isArray(meal?.photos) ? [...meal.photos] : [];

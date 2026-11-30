@@ -17,7 +17,8 @@ async function main () {
         writes++
         const expectedId = request.method() === 'PUT' ? 'a' : 'new-id'
         const expectedName = request.method() === 'PUT' ? '修改后的菜' : '新建菜'
-        const response = mode === 'empty' ? {} : { _id: mode === 'wrong-id' ? 'other-id' : expectedId, name: mode === 'wrong-name' ? '错误菜名' : expectedName, householdId: mode === 'wrong-home' ? 'h2' : 'h1', description: request.method() === 'POST' ? '🍅'.repeat(1000) : '', category: mode === 'wrong-category' ? '错误分类' : '', subcategory: '', tips: '', servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: mode === 'missing-cover' ? '' : '/uploads/fallback.svg', photos: [], ingredients: mode === 'wrong-ingredient' ? [{ name: '错误食材', amount: '' }] : [], steps: mode === 'wrong-step' ? [{ description: '错误步骤', imageUrl: '' }] : imageStep && request.method() === 'POST' ? [{ description: '', imageUrl: mode === 'missing-image' ? '' : '/uploads/step.png' }] : [] }
+        const fields = await new Request('http://localhost/', { method: request.method(), headers: { 'content-type': request.headers()['content-type'] }, body: request.postDataBuffer(), duplex: 'half' }).formData()
+        const response = mode === 'empty' ? {} : { _id: mode === 'wrong-id' ? 'other-id' : expectedId, name: mode === 'wrong-name' ? '错误菜名' : expectedName, householdId: mode === 'wrong-home' ? 'h2' : 'h1', description: String(fields.get('description') || '').trim(), category: mode === 'wrong-category' ? '错误分类' : '', subcategory: '', tips: String(fields.get('tips') || '').trim(), servingSize: '', source: '', sourcePath: '', tags: [], taste: [], healthTags: [], prepTime: 0, cookTime: 0, spiceLevel: 0, rating: 0, difficulty: '', favorite: false, imageUrl: mode === 'missing-cover' ? '' : '/uploads/fallback.svg', photos: [], ingredients: mode === 'wrong-ingredient' ? [{ name: '错误食材', amount: '' }] : [], steps: mode === 'wrong-step' ? [{ description: '错误步骤', imageUrl: '' }] : imageStep && request.method() === 'POST' ? [{ description: '', imageUrl: mode === 'missing-image' ? '' : '/uploads/step.png' }] : [] }
         if (mode === 'missing-fields') delete response.steps
         return route.fulfill({ json: response })
       }
@@ -44,6 +45,8 @@ async function main () {
       assert.equal(await page.getByRole('button', { name: '保存', exact: true }).isDisabled(), true)
       await acknowledge()
     }
+    await page.getByRole('textbox', { name: '简介' }).fill('第一行\n第二行')
+    await page.getByRole('textbox', { name: '小贴士' }).fill('先清洗\n再加热')
     mode = 'valid'
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await page.getByRole('dialog', { name: '检查未添加的内容' }).getByRole('button', { name: '仍要保存' }).click()

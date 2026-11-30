@@ -258,6 +258,7 @@ async function main () {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: '删除第 1 项食材' }).click()
     assert.equal(await ingredient.inputValue(), '鸡蛋')
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
