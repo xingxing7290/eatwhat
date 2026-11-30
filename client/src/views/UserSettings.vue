@@ -146,7 +146,7 @@
           <div class="invite-row"><el-input v-model="joinCode" aria-label="要加入的小家邀请码" placeholder="输入家人的邀请码" maxlength="20" @input="invalidInviteLink = false" /><el-button type="primary" :disabled="!!nameIssue || defaultUncertain || issueUncertain" :loading="joining" @click="joinHousehold">加入</el-button><small>加入前无法预览目标小家，请先与家人核对邀请码。切换后，原小家的数据不会自动转移。</small><small v-if="defaultUncertain || issueUncertain">请先核对上方未确认的菜品管理操作，再切换小家。</small></div>
         </el-form-item>
         <el-form-item label="成员">
-          <div class="member-list"><div v-for="member in household.members || []" :key="member._id || member.id" class="member-item"><div class="member-avatar"><img v-if="avatarSource(member) && !failedAvatars.has(memberAvatarKey(member))" :key="memberAvatarKey(member)" :src="avatarSource(member)" :alt="`${member.displayName || member.username || '成员'}的头像`" @error="onAvatarError($event, memberAvatarKey(member))" /><span v-else aria-label="头像不可用">{{ memberInitial(member) }}</span></div><span class="member-name">{{ member.displayName || member.username || '家庭成员' }}</span></div></div>
+          <div class="member-summary"><p v-if="profileReady && !profileError">当前读取到 {{ household.members?.length || 0 }} 位成员；如需最新信息，请刷新设置。</p><div class="member-list"><div v-for="(member, index) in household.members || []" :key="member?._id || member?.id || (typeof member === 'string' ? member : index)" class="member-item"><div class="member-avatar"><img v-if="avatarSource(member) && !failedAvatars.has(memberAvatarKey(member))" :key="memberAvatarKey(member)" :src="avatarSource(member)" :alt="`${member?.displayName || member?.username || '成员'}的头像`" @error="onAvatarError($event, memberAvatarKey(member))" /><span v-else aria-hidden="true">{{ memberInitial(member) }}</span></div><span class="member-name">{{ member?.displayName || member?.username || '家庭成员' }}</span><span v-if="isCurrentMember(member)" class="member-self">我</span></div></div></div>
         </el-form-item>
         <el-form-item><el-button type="primary" :disabled="!nameVersionAvailable || !!nameIssue" :loading="householdSaving" @click="saveHousehold">保存小家</el-button></el-form-item>
       </el-form>
@@ -253,6 +253,10 @@ const fileInputRef = ref(null);
 const chooseAvatarButton = ref(null);
 const initial = computed(() => memberInitial(user.value));
 const memberInitial = member => String(member?.displayName || member?.username || '').trim().slice(0, 1).toUpperCase() || '家';
+const isCurrentMember = member => {
+  const id = typeof member === 'string' ? member : member?._id || member?.id;
+  return !!id && !!user.value.id && String(id) === String(user.value.id);
+};
 const avatarSource = member => resolveRecipeImage(member?.avatarUrl, '');
 const profileAvatar = computed(() => avatarPreview.value || avatarSource(user.value));
 const profileAvatarKey = computed(() => `profile:${profileAvatar.value}`);
@@ -643,8 +647,11 @@ onBeforeUnmount(() => { settingsAlive = false; window.removeEventListener('befor
 .name-alert :deep(.el-button:focus-visible) { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .review-issues { max-height: 12rem; overflow: auto; padding-left: 1.25rem; }
 .member-list { gap: 12px; }
+.member-summary { min-width: 0; }
+.member-summary p { margin: 0 0 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .member-item { display: flex; align-items: center; gap: 8px; max-width: 100%; background: var(--bg-secondary); border-radius: 18px; padding: 6px 12px 6px 6px; }
 .member-name { min-width: 0; overflow-wrap: anywhere; }
+.member-self { flex: none; padding: 2px 7px; border: 1px solid var(--border-color); border-radius: 999px; color: var(--text-primary); font-size: 12px; line-height: 1.4; }
 .file-input { display: none; }
 .governance-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .governance-metric { min-width: 140px; background: var(--bg-secondary); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
