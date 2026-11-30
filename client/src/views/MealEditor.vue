@@ -424,13 +424,24 @@ const submit = async () => {
       const expectedHousehold = currentSessionScope().householdId;
       const expectedIngredients = form.ingredients.map(item => ({ name: item.name.trim(), amount: item.amount.trim() }));
       const expectedSteps = form.steps.map(step => ({ description: step.description.trim(), uploaded: !!step.imageFile?.raw, imageUrl: String(step.imageUrl || '').trim() }));
+      const textFields = ['description', 'category', 'subcategory', 'tips', 'servingSize', 'source', 'sourcePath'];
+      const listFields = ['tags', 'taste', 'healthTags'];
+      const expectedText = Object.fromEntries(textFields.map(key => [key, String(form[key] || '').trim()]));
+      const expectedLists = Object.fromEntries(listFields.map(key => [key, form[key].map(value => String(value || '').trim()).filter(Boolean)]));
+      const numberOrZero = value => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
+      const expectedNumbers = { prepTime: numberOrZero(form.prepTime), cookTime: numberOrZero(form.cookTime), spiceLevel: Math.min(numberOrZero(form.spiceLevel), 5), rating: Math.min(numberOrZero(form.rating), 5) };
+      const expectedDifficulty = ['easy', 'medium', 'hard'].includes(form.difficulty) ? form.difficulty : '';
+      const expectedFavorite = !!form.favorite;
       const validateReceipt = meal => {
         const id = meal?._id || meal?.id;
         const household = meal?.householdId?._id || meal?.householdId?.id || meal?.householdId;
         const normalizeId = value => /^[a-f\d]{24}$/i.test(value) ? value.toLowerCase() : value;
         const ingredientsMatch = Array.isArray(meal?.ingredients) && meal.ingredients.length === expectedIngredients.length && meal.ingredients.every((item, index) => item && typeof item.name === 'string' && typeof item.amount === 'string' && item.name === expectedIngredients[index].name && item.amount === expectedIngredients[index].amount);
         const stepsMatch = Array.isArray(meal?.steps) && meal.steps.length === expectedSteps.length && meal.steps.every((step, index) => step && typeof step.description === 'string' && typeof step.imageUrl === 'string' && step.description === expectedSteps[index].description && (expectedSteps[index].uploaded ? !!step.imageUrl.trim() : step.imageUrl === expectedSteps[index].imageUrl));
-        if (!meal || typeof id !== 'string' || !/^[a-z\d_-]{1,128}$/i.test(id) || (expectedId && normalizeId(id) !== normalizeId(expectedId)) || typeof meal.name !== 'string' || meal.name.trim() !== expectedName || (household != null && expectedHousehold && normalizeId(String(household)) !== normalizeId(expectedHousehold)) || !ingredientsMatch || !stepsMatch) {
+        const fieldsMatch = textFields.every(key => typeof meal?.[key] === 'string' && meal[key] === expectedText[key]) &&
+          listFields.every(key => Array.isArray(meal?.[key]) && meal[key].length === expectedLists[key].length && meal[key].every((value, index) => value === expectedLists[key][index])) &&
+          Object.entries(expectedNumbers).every(([key, value]) => typeof meal?.[key] === 'number' && meal[key] === value) && meal?.difficulty === expectedDifficulty && meal?.favorite === expectedFavorite;
+        if (!meal || typeof id !== 'string' || !/^[a-z\d_-]{1,128}$/i.test(id) || (expectedId && normalizeId(id) !== normalizeId(expectedId)) || typeof meal.name !== 'string' || meal.name.trim() !== expectedName || (household != null && expectedHousehold && normalizeId(String(household)) !== normalizeId(expectedHousehold)) || !ingredientsMatch || !stepsMatch || !fieldsMatch) {
           throw { code: 'MEAL_RECEIPT_UNCONFIRMED', message: '菜品保存回执不完整或不一致' };
         }
       };
